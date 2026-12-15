@@ -42,6 +42,13 @@
     input, select, textarea {
       font-size: 16px !important;
     }
+    /* Stage 1 connecting dots: larger invisible touch target */
+    .match-dot { position: relative; touch-action: none; }
+    .match-dot::after { content: ''; position: absolute; inset: -5px; }
+    .match-dot-left::after { inset: -5px -14px -5px -4px; }
+    .match-dot-right::after { inset: -5px -4px -5px -14px; }
+    @keyframes dot-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+    .dot-blocked { animation: dot-shake 0.25s ease-in-out; box-shadow: 0 0 0 4px #fecdd3; }
     /* Playful dodging cards (Stage 21) */
     .dodger {
       transition: transform 0.28s cubic-bezier(.34,1.56,.64,1);
@@ -97,17 +104,11 @@
     <div id="stage-card" class="bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 p-3 sm:p-5 flex-1 min-h-0 flex flex-col justify-between gap-2 sm:gap-3 overflow-hidden">
       <div id="stage-content" class="flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden"></div>
 
-      <!-- Feedback Banner -->
-      <div id="feedback-banner" class="hidden rounded-xl px-3 py-2 flex items-center gap-2 text-sm font-semibold shrink-0"></div>
 
       <!-- Bottom Action Bar -->
       <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
 
         <div class="flex items-center gap-2">
-          <button id="btn-check" type="button" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm sm:text-base shadow-sm transition">
-            <i data-lucide="check" class="w-4 h-4"></i>
-            <span>Check</span>
-          </button>
 
           <button id="btn-next" type="button" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm sm:text-base shadow-sm transition">
             <span>Next</span>
@@ -691,6 +692,8 @@
     // STATE
     // =========================================================================
     let currentIdx = 0;
+    let quizStart = null; // silent timer: set when Stage 1 first appears
+    let quizEnd = null;   // set when the completion screen is reached
     const verifiedStages = new Set();
     const mistakeLog = []; // {key, stageId, prompt, chosen, correct}
     const missedStages = new Set(); // stages with at least one wrong Check (first-attempt accuracy)
@@ -705,6 +708,7 @@
     // RENDERING
     // =========================================================================
     function render() {
+      if (quizStart === null) quizStart = Date.now();
       if (currentIdx >= STAGES.length) {
         renderCompletion();
         return;
@@ -715,15 +719,7 @@
       document.getElementById('header-stage-label').textContent = `Stage ${stage.id} / ${STAGES.length}`;
       document.getElementById('progress-bar').style.width = `${((currentIdx + 1) / STAGES.length) * 100}%`;
 
-      const isVerified = verifiedStages.has(stage.id);
-      document.getElementById('btn-next').classList.toggle('hidden', !isVerified);
-      document.getElementById('btn-check').classList.toggle('hidden', isVerified);
-
-      const banner = document.getElementById('feedback-banner');
-      banner.classList.add('hidden');
-      if (isVerified) {
-        showBanner('Verified! Tap Next to continue.', 'success');
-      }
+      document.getElementById('btn-next').classList.remove('hidden');
 
       const contentEl = document.getElementById('stage-content');
       contentEl.innerHTML = buildStageHTML(stage, st);
@@ -732,19 +728,6 @@
       if (stage.type === 'match10') {
         requestAnimationFrame(() => drawMatchLines(st));
       }
-    }
-
-    function showBanner(msg, type) {
-      const banner = document.getElementById('feedback-banner');
-      banner.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-800', 'border-emerald-200', 'bg-amber-50', 'text-amber-800', 'border-amber-200', 'border');
-      if (type === 'success') {
-        banner.classList.add('bg-emerald-50', 'text-emerald-800', 'border', 'border-emerald-200');
-        banner.innerHTML = `<i data-lucide="check-circle-2" class="w-6 h-6 text-emerald-600 shrink-0"></i><span>${msg}</span>`;
-      } else {
-        banner.classList.add('bg-amber-50', 'text-amber-800', 'border', 'border-amber-200');
-        banner.innerHTML = `<i data-lucide="alert-circle" class="w-6 h-6 text-amber-600 shrink-0"></i><span>${msg}</span>`;
-      }
-      if (window.lucide) lucide.createIcons();
     }
 
     function buildStageHTML(stage, st) {
@@ -763,7 +746,7 @@
         const lineColors = ['#2563EB','#16A34A','#D97706','#DC2626','#7C3AED','#0891B2','#DB2777','#4F46E5','#059669','#EA580C'];
         return header + `
           <div class="flex items-center justify-between text-xs text-slate-500 bg-slate-50 px-3 py-1.5 rounded-xl shrink-0">
-            <span>Listen & tap (or drag) from Left to Right to connect.</span>
+            <span>Tap a speaker to listen. Drag (or tap) from a left dot to a right dot to connect.</span>
             <button type="button" id="btn-clear-lines" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-semibold text-slate-700 shrink-0">Clear</button>
           </div>
           <div id="match-container" class="relative flex-1 min-h-0 grid grid-cols-2 gap-12 sm:gap-24 items-stretch touch-none select-none">
@@ -776,7 +759,7 @@
                 const hasAudio = Boolean(customAudioMap[p.qSlot]);
                 return `
                   <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                    <button type="button" data-play-slot="${p.qSlot}" data-left-connect="${p.id}" class="flex-1 min-w-0 h-full max-h-11 px-2 sm:px-3 rounded-xl border-2 flex items-center gap-2 transition card-tap ${isActive ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-200' : isConnected ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-200 bg-white hover:border-blue-300'}">
+                    <button type="button" data-play-slot="${p.qSlot}" class="flex-1 min-w-0 h-full max-h-11 px-2 sm:px-3 rounded-xl border-2 flex items-center gap-2 transition card-tap ${isConnected ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-200 bg-white hover:border-blue-300'}">
                       <span class="w-7 h-7 rounded-lg ${hasAudio ? 'bg-emerald-600' : 'bg-blue-600'} text-white flex items-center justify-center shrink-0">
                         <i data-lucide="volume-2" class="w-4 h-4"></i>
                       </span>
@@ -786,7 +769,7 @@
                         <span class="wave-bar w-0.5 h-full bg-blue-600 rounded-full"></span>
                       </span>
                     </button>
-                    <button type="button" data-left-node="${p.id}" style="${isConnected ? `background-color:${c};border-color:${c};color:#fff;` : ''}" class="w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 flex items-center justify-center text-[11px] font-bold shrink-0 transition ${isActive ? 'bg-blue-600 border-blue-600 text-white scale-110' : isConnected ? '' : 'bg-white border-slate-300 text-slate-600'}">
+                    <button type="button" data-left-node="${p.id}" style="${isConnected ? `background-color:${c};border-color:${c};color:#fff;` : ''}" class="match-dot match-dot-left h-full max-h-9 min-h-[26px] min-w-[26px] aspect-square rounded-full border-2 flex items-center justify-center text-xs sm:text-sm font-bold shrink-0 transition touch-none ${isActive ? 'bg-blue-600 border-blue-600 text-white scale-110 ring-4 ring-blue-200' : isConnected ? '' : 'bg-white border-slate-400 text-slate-700'}">
                       ${p.id}
                     </button>
                   </div>
@@ -799,11 +782,11 @@
                 const c = connectedFrom ? lineColors[(Number(connectedFrom) - 1) % lineColors.length] : '';
                 const hasAudio = Boolean(customAudioMap[p.aSlot]);
                 return `
-                  <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                    <button type="button" data-right-node="${p.id}" style="${connectedFrom ? `background-color:${c};border-color:${c};color:#fff;` : ''}" class="w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 flex items-center justify-center text-[11px] font-bold shrink-0 transition ${connectedFrom ? '' : 'bg-white border-slate-300 text-slate-600 hover:border-blue-400'}">
+                  <div data-right-row="${p.id}" class="flex items-center gap-1.5 min-w-0 flex-1 rounded-xl transition">
+                    <button type="button" data-right-node="${p.id}" style="${connectedFrom ? `background-color:${c};border-color:${c};color:#fff;` : ''}" class="match-dot match-dot-right h-full max-h-9 min-h-[26px] min-w-[26px] aspect-square rounded-full border-2 flex items-center justify-center text-xs sm:text-sm font-bold shrink-0 transition ${connectedFrom ? '' : 'bg-white border-slate-400 text-slate-700'}">
                       ${connectedFrom || '•'}
                     </button>
-                    <button type="button" data-play-slot="${p.aSlot}" data-right-connect="${p.id}" class="flex-1 min-w-0 h-full max-h-11 px-2 sm:px-3 rounded-xl border-2 flex items-center gap-2 transition card-tap ${connectedFrom ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-200 bg-white hover:border-blue-300'}">
+                    <button type="button" data-play-slot="${p.aSlot}" class="flex-1 min-w-0 h-full max-h-11 px-2 sm:px-3 rounded-xl border-2 flex items-center gap-2 transition card-tap ${connectedFrom ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-200 bg-white hover:border-blue-300'}">
                       <span class="w-7 h-7 rounded-lg ${hasAudio ? 'bg-emerald-600' : 'bg-indigo-600'} text-white flex items-center justify-center shrink-0">
                         <i data-lucide="volume-2" class="w-4 h-4"></i>
                       </span>
@@ -829,7 +812,7 @@
           <div class="bg-white/95 backdrop-blur-xs border-2 border-emerald-500/40 rounded-xl p-1 sm:p-1.5 text-center flex flex-col items-center justify-between gap-0.5 shadow-sm min-w-0 z-10">
             <div class="text-lg sm:text-xl leading-none">${m.icon}</div>
             <div class="font-bold text-slate-800 text-[9px] sm:text-[11px] leading-tight">${m.label}</div>
-            <input type="number" min="1" max="10" data-family-id="${m.id}" value="${st.inputs[m.id] || ''}" placeholder="#" class="w-10 sm:w-12 text-center text-xs sm:text-sm font-extrabold py-0.5 rounded-lg border-2 border-slate-300 focus:border-blue-500 focus:outline-none bg-slate-50" />
+            <input type="number" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" min="1" max="10" data-family-id="${m.id}" value="${st.inputs[m.id] || ''}" placeholder="#" class="w-10 sm:w-12 text-center text-xs sm:text-sm font-extrabold py-0.5 rounded-lg border-2 border-slate-300 focus:border-blue-500 focus:outline-none bg-slate-50" />
           </div>
         `;
         return header + `
@@ -906,34 +889,44 @@
       if (stage.type === 'order_days') {
         if (!st.slots) st.slots = Array(7).fill(null);
         return header + `
-          <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-            <div class="text-xs font-bold uppercase text-slate-400 tracking-wider">1. Listen & Tap a Day Audio to Place Next</div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="bg-slate-50 p-2 rounded-2xl border border-slate-200 space-y-1.5 shrink-0">
+            <div class="text-[10px] font-bold uppercase text-slate-400 tracking-wider leading-none">1. Listen & tap Place</div>
+            <div class="grid grid-cols-2 gap-1.5">
               ${stage.days.map(d => {
                 const placedIdx = st.slots.indexOf(d.id);
+                const hasAudio = Boolean(customAudioMap[d.slot]);
                 return `
-                  <div class="flex flex-col gap-1.5">
-                    ${renderAudioButton(d.slot, d.label, 'w-full !py-2 text-sm')}
-                    <button type="button" data-place-day="${d.id}" ${placedIdx !== -1 ? 'disabled' : ''} class="py-1.5 rounded-xl text-xs font-bold transition ${placedIdx !== -1 ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-600 hover:bg-blue-700 text-white'}">
-                      ${placedIdx !== -1 ? `Box ${placedIdx + 1}` : 'Place in Next Box'}
+                  <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-1.5 py-1 min-w-0">
+                    <button type="button" data-play-slot="${d.slot}" class="audio-play-btn flex items-center gap-1 min-w-0 flex-1 text-left">
+                      <span class="w-7 h-7 rounded-lg ${hasAudio ? 'bg-emerald-600' : 'bg-blue-600'} text-white flex items-center justify-center shrink-0">
+                        <i data-lucide="volume-2" class="w-4 h-4"></i>
+                      </span>
+                      <span class="text-xs font-bold text-slate-800 truncate">${d.label}</span>
+                      <span class="playing-indicator hidden flex items-end gap-0.5 h-3 ml-auto shrink-0">
+                        <span class="wave-bar w-0.5 h-full bg-blue-600 rounded-full"></span>
+                        <span class="wave-bar w-0.5 h-full bg-blue-600 rounded-full"></span>
+                      </span>
+                    </button>
+                    <button type="button" data-place-day="${d.id}" ${placedIdx !== -1 ? 'disabled' : ''} class="shrink-0 px-2 py-1.5 rounded-lg text-[11px] font-bold leading-none transition ${placedIdx !== -1 ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-600 hover:bg-blue-700 text-white'}">
+                      ${placedIdx !== -1 ? `Box ${placedIdx + 1}` : 'Place'}
                     </button>
                   </div>
                 `;
               }).join('')}
             </div>
           </div>
-          <div class="space-y-2">
+          <div class="space-y-1 shrink-0">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold uppercase text-slate-400 tracking-wider">2. Ordered Slots (1 - 7)</span>
-              <button type="button" id="btn-clear-days" class="text-xs font-semibold px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">Reset Order</button>
+              <span class="text-[10px] font-bold uppercase text-slate-400 tracking-wider">2. Ordered Slots (1 - 7)</span>
+              <button type="button" id="btn-clear-days" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">Reset Order</button>
             </div>
-            <div class="grid grid-cols-7 gap-2">
+            <div class="grid grid-cols-7 gap-1">
               ${st.slots.map((val, i) => {
                 const dayObj = stage.days.find(d => d.id === val);
                 return `
-                  <button type="button" data-clear-day-slot="${i}" class="h-14 sm:h-16 rounded-xl border-2 flex flex-col items-center justify-center p-1 transition ${dayObj ? 'border-blue-500 bg-blue-50 text-blue-900' : 'border-dashed border-slate-300 bg-slate-50 text-slate-400'}">
-                    <span class="text-xs font-bold">${i + 1}</span>
-                    <span class="text-xs font-semibold mt-1 truncate max-w-full">${dayObj ? dayObj.label : 'Empty'}</span>
+                  <button type="button" data-clear-day-slot="${i}" class="h-11 rounded-lg border-2 flex flex-col items-center justify-center leading-tight transition ${dayObj ? 'border-blue-500 bg-blue-50 text-blue-900' : 'border-dashed border-slate-300 bg-slate-50 text-slate-400'}">
+                    <span class="text-[11px] font-bold">${i + 1}</span>
+                    <span class="text-[11px] font-semibold truncate max-w-full">${dayObj ? dayObj.label.replace('Audio ', '') : '–'}</span>
                   </button>
                 `;
               }).join('')}
@@ -1086,7 +1079,7 @@
           </div>
           <div class="grid grid-cols-2 gap-2.5 flex-1 min-h-0">
             ${stage.options.map(name => {
-              const selected = st.selectedName === name;
+              const selected = st.selectedName === name && name === stage.correctName;
               return `
                 <button type="button" data-name-choice="${name}" class="${name !== stage.correctName ? 'dodger ' : ''}py-6 rounded-2xl border-2 text-2xl font-bold transition card-tap ${selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white hover:border-blue-400 text-slate-800'}">
                   ${name}
@@ -1118,7 +1111,7 @@
         const x2 = rr.left + rr.width / 2 - cRect.left;
         const y2 = rr.top + rr.height / 2 - cRect.top;
         const c = lineColors[(Number(lId) - 1) % lineColors.length];
-        paths += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="3" stroke-linecap="round" />`;
+        paths += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="6" stroke-linecap="round" stroke-opacity="0.9" />`;
       });
       if (dragPreview) {
         const lEl = container.querySelector(`[data-left-node="${dragPreview.leftId}"]`);
@@ -1128,7 +1121,7 @@
           const y1 = lr.top + lr.height / 2 - cRect.top;
           const x2 = dragPreview.x - cRect.left;
           const y2 = dragPreview.y - cRect.top;
-          paths += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2563EB" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round" />`;
+          paths += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2563EB" stroke-width="5" stroke-dasharray="2 9" stroke-linecap="round" />`;
         }
       }
       svg.innerHTML = paths;
@@ -1140,57 +1133,111 @@
       });
 
       if (stage.type === 'match10') {
-        const container = document.getElementById('match-container');
-        let draggingLeft = null;
+        if (!st.connections) st.connections = {};
+        const flashBlocked = (el) => {
+          if (!el) return;
+          el.classList.remove('dot-blocked');
+          void el.offsetWidth;
+          el.classList.add('dot-blocked');
+          setTimeout(() => el.classList.remove('dot-blocked'), 400);
+        };
+        const rightTaken = (rId) => Object.keys(st.connections).find(k => st.connections[k] === rId);
+        // Strict 1-to-1: returns false if the right dot already belongs to another question
+        const tryConnect = (lId, rId) => {
+          const owner = rightTaken(rId);
+          if (owner !== undefined && Number(owner) !== lId) return false;
+          delete st.connections[lId]; // a left dot only ever has one line
+          st.connections[lId] = rId;
+          return true;
+        };
+        // Drop target: anywhere on a right row (dot OR audio pill), else the nearest dot within reach
+        const rightDotAt = (x, y) => {
+          const hit = document.elementFromPoint(x, y);
+          const row = hit ? hit.closest('[data-right-row]') : null;
+          if (row) return row.querySelector('[data-right-node]');
+          let best = null, bestD = 34;
+          document.querySelectorAll('[data-right-node]').forEach(el => {
+            const r = el.getBoundingClientRect();
+            const d = Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y);
+            if (d < bestD) { bestD = d; best = el; }
+          });
+          return best;
+        };
+        const hoverRow = (x, y) => {
+          document.querySelectorAll('[data-right-row]').forEach(r => r.classList.remove('ring-2', 'ring-blue-400', 'bg-blue-50'));
+          const dotEl = x === null ? null : rightDotAt(x, y);
+          if (dotEl) dotEl.closest('[data-right-row]').classList.add('ring-2', 'ring-blue-400', 'bg-blue-50');
+        };
 
-        document.querySelectorAll('[data-left-node], [data-left-connect]').forEach(btn => {
-          btn.addEventListener('pointerdown', (e) => {
-            const id = Number(btn.dataset.leftNode || btn.dataset.leftConnect);
-            draggingLeft = id;
-            st.activeLeft = id;
+        document.querySelectorAll('[data-left-node]').forEach(dot => {
+          const lId = Number(dot.dataset.leftNode);
+          let drag = null;
+          dot.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            try { dot.setPointerCapture(e.pointerId); } catch (_) {}
+            drag = { sx: e.clientX, sy: e.clientY, moved: false };
           });
-          btn.addEventListener('click', () => {
-            const id = Number(btn.dataset.leftNode || btn.dataset.leftConnect);
-            st.activeLeft = id;
-            document.querySelectorAll('[data-left-node]').forEach(n => {
-              const nid = Number(n.dataset.leftNode);
-              n.classList.toggle('ring-2', nid === id);
-              n.classList.toggle('ring-blue-400', nid === id);
-            });
+          dot.addEventListener('pointermove', (e) => {
+            if (!drag) return;
+            if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 8) drag.moved = true;
+            if (drag.moved) {
+              drawMatchLines(st, { leftId: lId, x: e.clientX, y: e.clientY });
+              hoverRow(e.clientX, e.clientY);
+            }
           });
-        });
-
-        document.querySelectorAll('[data-right-node], [data-right-connect]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            if (!st.activeLeft) return;
-            const rId = Number(btn.dataset.rightNode || btn.dataset.rightConnect);
-            st.connections[st.activeLeft] = rId;
-            st.activeLeft = null;
-            render();
-          });
-        });
-
-        if (container) {
-          container.addEventListener('pointermove', (e) => {
-            if (!draggingLeft) return;
-            drawMatchLines(st, { leftId: draggingLeft, x: e.clientX, y: e.clientY });
-          });
-          container.addEventListener('pointerup', (e) => {
-            if (!draggingLeft) return;
-            const el = document.elementFromPoint(e.clientX, e.clientY);
-            const rTarget = el ? el.closest('[data-right-node], [data-right-connect]') : null;
-            if (rTarget) {
-              const rId = Number(rTarget.dataset.rightNode || rTarget.dataset.rightConnect);
-              st.connections[draggingLeft] = rId;
-              st.activeLeft = null;
-              draggingLeft = null;
-              render();
+          const finish = (e, cancelled) => {
+            if (!drag) return;
+            const d = drag;
+            drag = null;
+            try { dot.releasePointerCapture(e.pointerId); } catch (_) {}
+            hoverRow(null);
+            if (cancelled) { drawMatchLines(st); return; }
+            if (d.moved) {
+              const target = rightDotAt(e.clientX, e.clientY);
+              if (target) {
+                const rId = Number(target.dataset.rightNode);
+                if (tryConnect(lId, rId)) {
+                  st.activeLeft = null;
+                  render();
+                } else {
+                  drawMatchLines(st);
+                  flashBlocked(target);
+                }
+              } else {
+                drawMatchLines(st);
+              }
               return;
             }
-            draggingLeft = null;
-            drawMatchLines(st);
+            // plain tap: disconnect if connected, otherwise select / deselect
+            if (st.connections[lId] !== undefined) {
+              delete st.connections[lId];
+              st.activeLeft = null;
+            } else {
+              st.activeLeft = st.activeLeft === lId ? null : lId;
+            }
+            render();
+          };
+          dot.addEventListener('pointerup', (e) => finish(e, false));
+          dot.addEventListener('pointercancel', (e) => finish(e, true));
+        });
+
+        document.querySelectorAll('[data-right-node]').forEach(dot => {
+          dot.addEventListener('click', () => {
+            const rId = Number(dot.dataset.rightNode);
+            const owner = rightTaken(rId);
+            if (st.activeLeft) {
+              if (tryConnect(st.activeLeft, rId)) {
+                st.activeLeft = null;
+                render();
+              } else {
+                flashBlocked(dot);
+              }
+            } else if (owner !== undefined) {
+              delete st.connections[owner]; // tap a connected right dot to disconnect
+              render();
+            }
           });
-        }
+        });
 
         const clr = document.getElementById('btn-clear-lines');
         if (clr) clr.addEventListener('click', () => { st.connections = {}; st.activeLeft = null; render(); });
@@ -1200,6 +1247,12 @@
         document.querySelectorAll('[data-family-id]').forEach(inp => {
           inp.addEventListener('input', () => {
             st.inputs[inp.dataset.familyId] = inp.value;
+          });
+          inp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === 'Done' || e.keyCode === 13) {
+              e.preventDefault();
+              inp.blur();
+            }
           });
         });
       }
@@ -1336,15 +1389,25 @@
 
       if (stage.type === 'name_choice') {
         document.querySelectorAll('[data-name-choice]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            st.selectedName = btn.dataset.nameChoice;
-            render();
-          });
-          if (stage.correctName && btn.dataset.nameChoice !== stage.correctName) {
-            const go = (e) => dodgeCard(btn, e);
-            btn.addEventListener('pointerenter', go);
-            btn.addEventListener('pointerdown', go);
-            btn.addEventListener('touchstart', go, { passive: true });
+          const name = btn.dataset.nameChoice;
+          if (stage.correctName && name !== stage.correctName) {
+            // Decoy: can never be selected. Dodge instantly on any kind of touch/hover.
+            const block = (e) => {
+              if (e.cancelable) e.preventDefault();
+              e.stopPropagation();
+              dodgeCard(btn, e);
+            };
+            ['pointerenter', 'pointerdown', 'pointerup', 'mouseenter', 'mousedown', 'touchstart', 'touchend'].forEach(ev =>
+              btn.addEventListener(ev, block, { passive: false })
+            );
+            btn.addEventListener('click', block);
+            btn.setAttribute('tabindex', '-1');
+            btn.setAttribute('aria-disabled', 'true');
+          } else {
+            btn.addEventListener('click', () => {
+              st.selectedName = name;
+              render();
+            });
           }
         });
       }
@@ -1375,7 +1438,7 @@
       if (stage.type === 'match10') {
         const correctPairs = { 1: 3, 2: 6, 3: 8, 4: 4, 5: 1, 6: 10, 7: 9, 8: 5, 9: 2, 10: 7 };
         const wrong = Object.keys(correctPairs).filter(q => (st.connections || {})[q] !== correctPairs[q]);
-        chosen = wrong.map(q => `Q${q} → A${st.connections[q]}`).join(', ');
+        chosen = wrong.map(q => `Q${q} → ${(st.connections || {})[q] ? 'A' + st.connections[q] : '—'}`).join(', ');
         correct = wrong.map(q => `Q${q} → A${correctPairs[q]}`).join(', ');
       } else if (stage.type === 'family_tree') {
         const wrong = stage.members.filter(m => String((st.inputs || {})[m.id] || '').trim() !== m.expected);
@@ -1385,16 +1448,16 @@
         const r = stage.rounds[st.roundIdx || 0];
         key += '-r' + (st.roundIdx || 0);
         prompt = `${stagePrompt(stage)} (Round ${(st.roundIdx || 0) + 1})`;
-        chosen = `Option ${st.selectedOpt + 1}`;
+        chosen = st.selectedOpt === undefined ? '—' : `Option ${st.selectedOpt + 1}`;
         correct = `Option ${r.correctIdx + 1}`;
       } else if (stage.type === 'color_rounds') {
         const r = stage.rounds[st.roundIdx || 0];
         key += '-r' + (st.roundIdx || 0);
         prompt = `${stagePrompt(stage)} (Round ${(st.roundIdx || 0) + 1})`;
-        chosen = cap(st.selectedColor);
+        chosen = cap(st.selectedColor) || '—';
         correct = cap(r.target);
       } else if (stage.type === 'order_days') {
-        const lbl = (id) => (stage.days.find(d => d.id === id) || {}).label || id;
+        const lbl = (id) => id ? ((stage.days.find(d => d.id === id) || {}).label || id) : '—';
         chosen = (st.slots || []).map(lbl).join(', ');
         const sat = ['d2','d3','d5','d7','d1','d4','d6'].map(lbl).join(', ');
         const sun = ['d3','d5','d7','d1','d4','d6','d2'].map(lbl).join(', ');
@@ -1403,7 +1466,7 @@
         chosen = optName(stage.options.find(o => o.id === st.selectedId));
         correct = optName(stage.options.find(o => o.id === stage.correctId));
       } else if (stage.type === 'number_choice') {
-        chosen = String(st.selectedNum);
+        chosen = st.selectedNum === undefined ? '—' : String(st.selectedNum);
         correct = String(stage.correctNum);
       } else if (stage.type === 'name_choice') {
         chosen = st.selectedName;
@@ -1413,6 +1476,9 @@
         chosen = `${stage.targetLabel}: ${placed.map(f => f.emoji).join(' ') || 'empty'}`;
         const sample = (stage.fruits.find(f => f.type === stage.targetType) || {}).emoji || stage.targetType;
         correct = `${stage.targetLabel}: ${Array(stage.targetCount).fill(sample).join(' ')}`;
+      } else if (stage.type === 'text_input') {
+        chosen = (st.text || '').trim() || '—';
+        correct = 'Any valid answer typed in English';
       } else {
         return;
       }
@@ -1451,159 +1517,75 @@
       btn.style.transform = `translate(${best.cx}px, ${best.cy}px) rotate(${(Math.random() * 16 - 8).toFixed(1)}deg)`;
     }
 
-    // =========================================================================
-    // MANDATORY CHECK / VERIFY LOGIC
-    // =========================================================================
-    function handleCheck() {
+    // Silent grading: no feedback shown, mistakes are only collected for the final review
+    function evaluateStage(stage, st) {
+      const r = st.roundIdx || 0;
+      switch (stage.type) {
+        case 'match10': {
+          const correctPairs = { 1: 3, 2: 6, 3: 8, 4: 4, 5: 1, 6: 10, 7: 9, 8: 5, 9: 2, 10: 7 };
+          const c = st.connections || {};
+          return Object.keys(correctPairs).every(q => c[q] === correctPairs[q]);
+        }
+        case 'family_tree':
+          return stage.members.every(m => String((st.inputs || {})[m.id] || '').trim() === m.expected);
+        case 'odd_one_out':
+          return st.selectedOpt !== undefined && st.selectedOpt === stage.rounds[r].correctIdx;
+        case 'order_days': {
+          const seq = (st.slots || []).join(',');
+          return seq === ['d2','d3','d5','d7','d1','d4','d6'].join(',') || seq === ['d3','d5','d7','d1','d4','d6','d2'].join(',');
+        }
+        case 'text_input':
+          return (st.text || '').trim().length >= 2;
+        case 'image_choice':
+        case 'audio_3_choice':
+          return st.selectedId === stage.correctId;
+        case 'number_choice':
+          return st.selectedNum === stage.correctNum;
+        case 'color_rounds':
+          return st.selectedColor === stage.rounds[r].target;
+        case 'name_choice':
+          return st.selectedName === stage.correctName;
+        case 'drag_to_target': {
+          const placed = stage.fruits.filter(f => (st.placedIds || []).includes(f.id));
+          const matching = placed.filter(f => f.type === stage.targetType);
+          return matching.length === stage.targetCount && placed.length === stage.targetCount;
+        }
+        default:
+          return true;
+      }
+    }
+
+    function advance() {
+      if (currentIdx >= STAGES.length) return;
       const stage = STAGES[currentIdx];
       const st = getStageState(stage.id);
-      let ok = false;
-      let msg = 'Please select or complete the answer first.';
-
-      if (stage.type === 'match10') {
-        const correctPairs = { 1: 3, 2: 6, 3: 8, 4: 4, 5: 1, 6: 10, 7: 9, 8: 5, 9: 2, 10: 7 };
-        const count = Object.keys(st.connections || {}).length;
-        if (count < 10) {
-          msg = `Connected ${count} of 10 pairs. Connect all 10 to verify.`;
-        } else {
-          const wrong = Object.entries(correctPairs).filter(([q, a]) => st.connections[q] !== a).length;
-          if (wrong === 0) {
-            ok = true;
-          } else {
-            msg = `${wrong} pair(s) do not match yet. Listen again and adjust.`;
-          }
-        }
-      } else if (stage.type === 'family_tree') {
-        const filled = stage.members.filter(m => String(st.inputs[m.id] || '').trim() !== '').length;
-        if (filled < stage.members.length) {
-          msg = `Filled ${filled} of ${stage.members.length} family boxes.`;
-        } else {
-          const wrong = stage.members.filter(m => String(st.inputs[m.id] || '').trim() !== m.expected).length;
-          if (wrong === 0) {
-            ok = true;
-          } else {
-            msg = `${wrong} box(es) do not match yet. Listen again and adjust.`;
-          }
-        }
-      } else if (stage.type === 'odd_one_out') {
-        const r = stage.rounds[st.roundIdx];
-        if (st.selectedOpt === undefined) {
-          msg = 'Please select the odd audio option.';
-        } else if (st.selectedOpt === r.correctIdx) {
-          if (st.roundIdx < stage.rounds.length - 1) {
-            playSuccessChime();
-            st.roundIdx += 1;
-            st.selectedOpt = undefined;
-            render();
-            showBanner(`Round ${st.roundIdx} verified! Moving to Round ${st.roundIdx + 1}.`, 'success');
-            return;
-          } else {
-            ok = true;
-          }
-        } else {
-          msg = 'Not quite! Listen again and pick the odd one out.';
-        }
-      } else if (stage.type === 'order_days') {
-        if (st.slots.includes(null)) {
-          msg = 'Please fill all 7 day slots first.';
-        } else {
-          const satFirst = ['d2','d3','d5','d7','d1','d4','d6'];
-          const sunFirst = ['d3','d5','d7','d1','d4','d6','d2'];
-          const seq = st.slots.join(',');
-          if (seq === satFirst.join(',') || seq === sunFirst.join(',')) {
-            ok = true;
-          } else {
-            msg = 'Not quite in order! Listen to the days and adjust.';
-          }
-        }
-      } else if (stage.type === 'text_input') {
-        const txt = (st.text || '').trim();
-        if (txt.length < 2) {
-          msg = 'Please type your answer in English.';
-        } else {
-          ok = true;
-        }
-      } else if (stage.type === 'image_choice') {
-        if (!st.selectedId) {
-          msg = 'Please tap an option first.';
-        } else if (st.selectedId === stage.correctId) {
-          ok = true;
-        } else {
-          msg = 'Try again! Select the matching option.';
-        }
-      } else if (stage.type === 'number_choice') {
-        if (st.selectedNum === undefined) {
-          msg = 'Please choose a number.';
-        } else if (st.selectedNum === stage.correctNum) {
-          ok = true;
-        } else {
-          msg = 'Not quite! Check the image or audio and try again.';
-        }
-      } else if (stage.type === 'color_rounds') {
-        const r = stage.rounds[st.roundIdx];
-        if (!st.selectedColor) {
-          msg = 'Please tap a color card.';
-        } else if (st.selectedColor === r.target) {
-          if (st.roundIdx < stage.rounds.length - 1) {
-            playSuccessChime();
-            st.roundIdx += 1;
-            st.selectedColor = undefined;
-            render();
-            showBanner(`Great! Now listen to Round ${st.roundIdx + 1}.`, 'success');
-            return;
-          } else {
-            ok = true;
-          }
-        } else {
-          msg = 'Wrong color! Listen again and try.';
-        }
-      } else if (stage.type === 'audio_3_choice') {
-        if (!st.selectedId) {
-          msg = 'Please listen and choose one of the 3 options.';
-        } else if (st.selectedId === stage.correctId) {
-          ok = true;
-        } else {
-          msg = 'Not quite! Listen to the other options and try again.';
-        }
-      } else if (stage.type === 'drag_to_target') {
-        const placed = stage.fruits.filter(f => (st.placedIds || []).includes(f.id));
-        const matching = placed.filter(f => f.type === stage.targetType);
-        if (placed.length === 0) {
-          msg = `Place the requested fruit in the ${stage.targetLabel} first.`;
-        } else if (matching.length === stage.targetCount && placed.length === stage.targetCount) {
-          ok = true;
-        } else {
-          msg = `Check the items in the ${stage.targetLabel} and try again.`;
-        }
-      } else if (stage.type === 'name_choice') {
-        if (!st.selectedName) {
-          msg = 'Please choose a name.';
-        } else if (st.selectedName === stage.correctName) {
-          ok = true;
-        } else {
-          msg = 'Try again!';
+      if (!evaluateStage(stage, st)) {
+        missedStages.add(stage.id);
+        recordMistake(stage, st);
+      }
+      if (stage.rounds) {
+        const rIdx = st.roundIdx || 0;
+        if (rIdx < stage.rounds.length - 1) {
+          st.roundIdx = rIdx + 1;
+          st.selectedOpt = undefined;
+          st.selectedColor = undefined;
+          render();
+          return;
         }
       }
-
-      if (ok) {
-        verifiedStages.add(stage.id);
-        playSuccessChime();
-        render();
-      } else {
-        // A wrong (not merely incomplete) answer means the stage was not right on the first attempt
-        const incomplete = /^(Please|Connected \d|Filled \d|Place the requested)/.test(msg);
-        if (!incomplete) { missedStages.add(stage.id); recordMistake(stage, st); }
-        playErrorChime();
-        showBanner(msg, 'error');
-      }
+      if (!missedStages.has(stage.id)) verifiedStages.add(stage.id);
+      currentIdx++;
+      render();
     }
 
     function renderCompletion() {
       document.getElementById('header-stage-label').textContent = 'Completed!';
       document.getElementById('progress-bar').style.width = '100%';
-      document.getElementById('btn-check').classList.add('hidden');
       document.getElementById('btn-next').classList.add('hidden');
-      document.getElementById('feedback-banner').classList.add('hidden');
+
+      if (quizEnd === null) quizEnd = Date.now();
+      const elapsedSec = Math.max(0, Math.round((quizEnd - quizStart) / 1000));
+      const timeText = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}m ${String(elapsedSec % 60).padStart(2, '0')}s`;
 
       const total = STAGES.length;
       const firstTry = STAGES.filter(s => verifiedStages.has(s.id) && !missedStages.has(s.id)).length;
@@ -1645,6 +1627,9 @@
               <span class="text-4xl sm:text-5xl font-extrabold text-blue-600">${pct}%</span>
               <span class="text-xs sm:text-base text-slate-600">${firstTry} of ${total} correct on the first try</span>
             </div>
+            <div class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-full">
+              <i data-lucide="timer" class="w-4 h-4"></i><span>Time: ${timeText}</span>
+            </div>
           </div>
           ${review}
           <button type="button" id="btn-restart" class="shrink-0 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-base transition">
@@ -1669,6 +1654,8 @@
         mistakeLog.length = 0;
         Object.keys(stageState).forEach(k => delete stageState[k]);
         currentIdx = 0;
+        quizStart = Date.now();
+        quizEnd = null;
         render();
       });
     }
@@ -1759,23 +1746,16 @@
     // =========================================================================
     // INIT
     // =========================================================================
-    document.getElementById('btn-check').addEventListener('click', handleCheck);
-    document.getElementById('btn-next').addEventListener('click', () => {
-      if (currentIdx < STAGES.length) {
-        const stage = STAGES[currentIdx];
-        const st = getStageState(stage.id);
-        if (stage.rounds) {
-          const rIdx = st.roundIdx || 0;
-          if (rIdx < stage.rounds.length - 1) {
-            st.roundIdx = rIdx + 1;
-            render();
-            return;
-          }
-        }
-        currentIdx++;
-        render();
+    document.getElementById('btn-next').addEventListener('click', advance);
+    // Tapping anywhere outside an input closes the on-screen keyboard (iPhone + Android)
+    const dismissKeyboard = (e) => {
+      const ae = document.activeElement;
+      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !e.target.closest('input, textarea')) {
+        ae.blur();
       }
-    });
+    };
+    document.addEventListener('pointerdown', dismissKeyboard, true);
+    document.addEventListener('touchstart', dismissKeyboard, { capture: true, passive: true });
         document.getElementById('btn-close-stage-modal').addEventListener('click', () => document.getElementById('stage-modal').classList.add('hidden'));
     document.getElementById('btn-audio-manager').addEventListener('click', openAudioModal);
     document.getElementById('btn-close-audio-modal').addEventListener('click', () => document.getElementById('audio-modal').classList.add('hidden'));
