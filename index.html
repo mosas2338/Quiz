@@ -1,0 +1,1792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>25-Stage Interactive Audio & Visual Quiz</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      height: 100vh;
+      height: 100dvh;
+      max-width: 100vw;
+      -webkit-text-size-adjust: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    @keyframes pulse-wave {
+      0%, 100% { transform: scaleY(0.4); }
+      50% { transform: scaleY(1); }
+    }
+    .wave-bar {
+      animation: pulse-wave 0.6s ease-in-out infinite;
+    }
+    .wave-bar:nth-child(2) { animation-delay: 0.15s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.45s; }
+    .card-tap {
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .card-tap:active {
+      transform: scale(0.98);
+    }
+    /* Prevent iOS Safari auto-zoom on focus */
+    input, select, textarea {
+      font-size: 16px !important;
+    }
+    /* Playful dodging cards (Stage 21) */
+    .dodger {
+      transition: transform 0.28s cubic-bezier(.34,1.56,.64,1);
+      will-change: transform;
+      touch-action: manipulation;
+    }
+    body { padding-bottom: env(safe-area-inset-bottom); }
+    /* Short phones: tighten spacing so everything fits one screen */
+    @media (max-height: 720px) {
+      #stage-content .py-6 { padding-top: 0.9rem; padding-bottom: 0.9rem; }
+      #stage-content .p-5 { padding: 0.6rem; }
+      #stage-content .p-4 { padding: 0.5rem; }
+      #stage-content .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.35rem; }
+      #stage-content .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.6rem; }
+      #stage-content svg.h-24 { height: 4.75rem; }
+      #stage-content svg.h-20 { height: 4rem; }
+      #stage-content svg.h-36 { height: 6.5rem; width: 6.5rem; }
+      #stage-content .text-2xl { font-size: 1.25rem; line-height: 1.6rem; }
+    }
+  </style>
+</head>
+<body class="h-[100dvh] w-full overflow-hidden flex flex-col">
+
+  <!-- Top Navigation & Progress Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-4xl mx-auto px-3 py-2 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div id="btn-stage-menu" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 text-slate-800 font-semibold text-sm">
+          <i data-lucide="flag" class="w-4 h-4"></i>
+          <span id="header-stage-label">Stage 1 / 25</span>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-pink-700 bg-pink-50 px-2.5 sm:px-3 py-1.5 rounded-xl whitespace-nowrap">
+          <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+          <span>Teacher Sara</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-audio-manager" type="button" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-sm transition">
+          <i data-lucide="mic" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Audio Slots</span>
+        </button>
+      </div>
+    </div>
+    <!-- Progress Bar -->
+    <div class="w-full h-2 bg-slate-100">
+      <div id="progress-bar" class="h-full bg-blue-600 transition-all duration-300" style="width: 4%"></div>
+    </div>
+  </header>
+
+  <!-- Main Stage Container -->
+  <main class="flex-1 min-h-0 max-w-4xl w-full mx-auto px-2.5 sm:px-4 py-2 sm:py-3 flex flex-col overflow-hidden">
+    <div id="stage-card" class="bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 p-3 sm:p-5 flex-1 min-h-0 flex flex-col justify-between gap-2 sm:gap-3 overflow-hidden">
+      <div id="stage-content" class="flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden"></div>
+
+      <!-- Feedback Banner -->
+      <div id="feedback-banner" class="hidden rounded-xl px-3 py-2 flex items-center gap-2 text-sm font-semibold shrink-0"></div>
+
+      <!-- Bottom Action Bar -->
+      <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+
+        <div class="flex items-center gap-2">
+          <button id="btn-check" type="button" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm sm:text-base shadow-sm transition">
+            <i data-lucide="check" class="w-4 h-4"></i>
+            <span>Check</span>
+          </button>
+
+          <button id="btn-next" type="button" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm sm:text-base shadow-sm transition">
+            <span>Next</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Stage Jump Modal -->
+  <div id="stage-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-bold text-slate-900">Select Stage (1 - 25)</h2>
+        <button id="btn-close-stage-modal" type="button" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="stage-grid" class="grid grid-cols-5 gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- Audio Slots Manager Modal (Attach custom MP3/WAV/M4A files locally) -->
+  <div id="audio-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl">
+      <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Audio Slots Manager</h2>
+          <p class="text-sm text-slate-500">Attach local MP3/WAV/M4A recordings for the current stage or any slot.</p>
+        </div>
+        <button id="btn-close-audio-modal" type="button" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="audio-slot-list" class="p-5 overflow-y-auto space-y-3 flex-1"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // AUDIO ENGINE (Custom uploaded clips + Web Audio API fallback chimes)
+    // =========================================================================
+    const customAudioMap = {
+      "q1_question_1": { url: "audio/q1_question_1.m4a", name: "السلام عليكم.m4a" },
+      "q1_question_2": { url: "audio/q1_question_2.m4a", name: "كيف حالك.m4a" },
+      "q1_question_3": { url: "audio/q1_question_3.m4a", name: "ما اسمك.m4a" },
+      "q1_question_4": { url: "audio/q1_question_4.m4a", name: "كم عمرك.m4a" },
+      "q1_question_5": { url: "audio/q1_question_5.m4a", name: "من اين انت.m4a" },
+      "q1_question_6": { url: "audio/q1_question_6.m4a", name: "اين تعيش.m4a" },
+      "q1_question_7": { url: "audio/q1_question_7.m4a", name: "ماهو عملك.m4a" },
+      "q1_question_8": { url: "audio/q1_question_8.m4a", name: "هل انت متزوج.m4a" },
+      "q1_question_9": { url: "audio/q1_question_9.m4a", name: "هل لديك اطفال.m4a" },
+      "q1_question_10": { url: "audio/q1_question_10.m4a", name: "هل لديك اخوك.m4a" },
+      "q1_answer_1": { url: "audio/q1_answer_1.m4a", name: "انا من فرنسا.m4a" },
+      "q1_answer_2": { url: "audio/q1_answer_2.m4a", name: "لدي ولدان وبنت.m4a" },
+      "q1_answer_3": { url: "audio/q1_answer_3.m4a", name: "وعليكم السلام.m4a" },
+      "q1_answer_4": { url: "audio/q1_answer_4.m4a", name: "عمري ٥٨.m4a" },
+      "q1_answer_6": { url: "audio/q1_answer_6.m4a", name: "الحمد الله بخير.m4a" },
+      "q1_answer_5": { url: "audio/q1_answer_5.m4a", name: "لا انا اعزب.m4a" },
+      "q1_answer_7": { url: "audio/q1_answer_7.m4a", name: "لدي اخ واخت.m4a" },
+      "q1_answer_8": { url: "audio/q1_answer_8.m4a", name: "اسم جيروم.m4a" },
+      "q1_answer_9": { url: "audio/q1_answer_9.m4a", name: "انا اعمل طيار.m4a" },
+      "q1_answer_10": { url: "audio/q1_answer_10.m4a", name: "انا اعيش في سوريا.m4a" },
+      "q2_voice_1": { url: "audio/q2_voice_1.m4a", name: "الام.m4a" },
+      "q2_voice_2": { url: "audio/q2_voice_2.m4a", name: "والد والدك.m4a" },
+      "q2_voice_3": { url: "audio/q2_voice_3.m4a", name: "الخال.m4a" },
+      "q2_voice_4": { url: "audio/q2_voice_4.m4a", name: "العمة.m4a" },
+      "q2_voice_5": { url: "audio/q2_voice_5.m4a", name: "والدة والدتك.m4a" },
+      "q2_voice_6": { url: "audio/q2_voice_6.m4a", name: "الاب.m4a" },
+      "q2_voice_7": { url: "audio/q2_voice_7.m4a", name: "العم.m4a" },
+      "q2_voice_8": { url: "audio/q2_voice_8.m4a", name: "والدة والدك.m4a" },
+      "q2_voice_9": { url: "audio/q2_voice_9.m4a", name: "الخالة.m4a" },
+      "q2_voice_10": { url: "audio/q2_voice_10.m4a", name: "والد والدتك.m4a" },
+      "q3_r1_opt1": { url: "audio/q3_r1_opt1.m4a", name: "موز.m4a" },
+      "q3_r1_opt2": { url: "audio/q3_r1_opt2.m4a", name: "خيار.m4a" },
+      "q3_r1_opt3": { url: "audio/q3_r1_opt3.m4a", name: "بردقان.m4a" },
+      "q3_r1_opt4": { url: "audio/q3_r1_opt4.m4a", name: "تفاح.m4a" },
+      "q3_r2_opt1": { url: "audio/q3_r2_opt1.m4a", name: "احمر.m4a" },
+      "q3_r2_opt2": { url: "audio/q3_r2_opt2.m4a", name: "ازرق.m4a" },
+      "q3_r2_opt3": { url: "audio/q3_r2_opt3.m4a", name: "دهبي.m4a" },
+      "q3_r2_opt4": { url: "audio/q3_r2_opt4.m4a", name: "كرسي.m4a" },
+      "q3_r3_opt1": { url: "audio/q3_r3_opt1.m4a", name: "كتابان.m4a" },
+      "q3_r3_opt2": { url: "audio/q3_r3_opt2.m4a", name: "منجو.m4a" },
+      "q3_r3_opt3": { url: "audio/q3_r3_opt3.m4a", name: "قلمان.m4a" },
+      "q3_r3_opt4": { url: "audio/q3_r3_opt4.m4a", name: "نافذتان.m4a" },
+      "q3_r4_opt1": { url: "audio/q3_r4_opt1.m4a", name: "احد.m4a" },
+      "q3_r4_opt2": { url: "audio/q3_r4_opt2.m4a", name: "بنفسجي.m4a" },
+      "q3_r4_opt3": { url: "audio/q3_r4_opt3.m4a", name: "تلاتا.m4a" },
+      "q3_r4_opt4": { url: "audio/q3_r4_opt4.m4a", name: "تنبن.m4a" },
+      "q3_r5_opt1": { url: "audio/q3_r5_opt1.m4a", name: "حقيبة.m4a" },
+      "q3_r5_opt2": { url: "audio/q3_r5_opt2.m4a", name: "جاكيت.m4a" },
+      "q3_r5_opt3": { url: "audio/q3_r5_opt3.m4a", name: "بنطلون.m4a" },
+      "q3_r5_opt4": { url: "audio/q3_r5_opt4.m4a", name: "طاولة.m4a" },
+      "q3_r6_opt1": { url: "audio/q3_r6_opt1.m4a", name: "عسرة.m4a" },
+      "q3_r6_opt2": { url: "audio/q3_r6_opt2.m4a", name: "ثوم.m4a" },
+      "q3_r6_opt3": { url: "audio/q3_r6_opt3.m4a", name: "خمسة.m4a" },
+      "q3_r6_opt4": { url: "audio/q3_r6_opt4.m4a", name: "اربعة.m4a" },
+      "q3_r7_opt1": { url: "audio/q3_r7_opt1.m4a", name: "بطيخ.m4a" },
+      "q3_r7_opt2": { url: "audio/q3_r7_opt2.m4a", name: "تبن.m4a" },
+      "q3_r7_opt3": { url: "audio/q3_r7_opt3.m4a", name: "فريز.m4a" },
+      "q3_r7_opt4": { url: "audio/q3_r7_opt4.m4a", name: "طماطم.m4a" },
+      "q4_day_1": { url: "audio/q4_day_1.m4a", name: "الاربعاء.m4a" },
+      "q4_day_2": { url: "audio/q4_day_2.m4a", name: "السبت.m4a" },
+      "q4_day_3": { url: "audio/q4_day_3.m4a", name: "احد.m4a" },
+      "q4_day_4": { url: "audio/q4_day_4.m4a", name: "الخميس.m4a" },
+      "q4_day_5": { url: "audio/q4_day_5.m4a", name: "تنبن.m4a" },
+      "q4_day_6": { url: "audio/q4_day_6.m4a", name: "الجمعة.m4a" },
+      "q4_day_7": { url: "audio/q4_day_7.m4a", name: "تلاتا.m4a" },
+      "q9_question_where_live": { url: "audio/q9_question_where_live.m4a", name: "اين تعيش.m4a" },
+      "q11_question_pilots": { url: "audio/q11_question_pilots.m4a", name: "كم طيار بصورة.m4a" },
+      "q12_round1_green": { url: "audio/q12_round1_green.m4a", name: "اخضر.m4a" },
+      "q12_round2_red": { url: "audio/q12_round2_red.m4a", name: "احمر.m4a" },
+      "q12_round3_yellow": { url: "audio/q12_round3_yellow.m4a", name: "اصفر.m4a" },
+      "q13_opt_1": { url: "audio/q13_opt_1.m4a", name: "نعيما.m4a" },
+      "q13_opt_2": { url: "audio/q13_opt_2.m4a", name: "شكرا.m4a" },
+      "q13_opt_3": { url: "audio/q13_opt_3.m4a", name: "دايمة.m4a" },
+      "q14_opt_1": { url: "audio/q14_opt_1.m4a", name: "شكرا.m4a" },
+      "q14_opt_2": { url: "audio/q14_opt_2.m4a", name: "نعيما.m4a" },
+      "q14_opt_3": { url: "audio/q14_opt_3.m4a", name: "دايمة.m4a" },
+      "q15_opt_2": { url: "audio/q15_opt_2.m4a", name: "نعيما.m4a" },
+      "q15_opt_3": { url: "audio/q15_opt_3.m4a", name: "دايمة.m4a" },
+      "q16_opt_3": { url: "audio/q16_opt_3.m4a", name: "شكرا.m4a" },
+      "q18_opt_3": { url: "audio/q18_opt_3.m4a", name: "نعيما.m4a" },
+      "q19_opt_3": { url: "audio/q19_opt_3.m4a", name: "الحمد الله بخير.m4a" },
+      "q15_opt_1": { url: "audio/q15_opt_1.m4a", name: "تسلمي.m4a" },
+      "q16_opt_1": { url: "audio/q16_opt_1.m4a", name: "لو سمحت.m4a" },
+      "q16_opt_2": { url: "audio/q16_opt_2.m4a", name: "تفضل.m4a" },
+      "q17_opt_1": { url: "audio/q17_opt_1.m4a", name: "الى اللقاء مع السلامة.m4a" },
+      "q17_opt_2": { url: "audio/q17_opt_2.m4a", name: "تسلمي.m4a" },
+      "q17_opt_3": { url: "audio/q17_opt_3.m4a", name: "لو سمحت.m4a" },
+      "q18_opt_1": { url: "audio/q18_opt_1.m4a", name: "سلامة قلبك.m4a" },
+      "q18_opt_2": { url: "audio/q18_opt_2.m4a", name: "الى اللقاء مع السلامة.m4a" },
+      "q19_opt_1": { url: "audio/q19_opt_1.m4a", name: "تشرفت بمعرفتك.m4a" },
+      "q19_opt_2": { url: "audio/q19_opt_2.m4a", name: "الى اللقاء مع السلامة.m4a" },
+      "q22_sister_apples": { url: "audio/q22_sister_apples.m4a", name: "تفاحتين على الطاولة.m4a" },
+      "q23_sister_bananas": { url: "audio/q23_sister_bananas.m4a", name: "موزة عالكرسي.m4a" },
+      "q24_flight12_blue": { url: "audio/q24_flight12_blue.m4a", name: "رحلة ١٢.m4a" },
+      "q25_flight7_pink": { url: "audio/q25_flight7_pink.m4a", name: "رحلة ٧.m4a" }
+    };
+    let activeAudioObj = null;
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq = 523.25, duration = 0.18, type = 'sine') {
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playSuccessChime() {
+      playTone(523.25, 0.14);
+      setTimeout(() => playTone(659.25, 0.16), 110);
+      setTimeout(() => playTone(783.99, 0.25), 220);
+    }
+
+    function playErrorChime() {
+      playTone(300, 0.18, 'triangle');
+      setTimeout(() => playTone(240, 0.24, 'triangle'), 150);
+    }
+
+    function playSlotAudio(slotId, btnEl) {
+      if (activeAudioObj) {
+        activeAudioObj.pause();
+        activeAudioObj.currentTime = 0;
+        activeAudioObj = null;
+      }
+      document.querySelectorAll('.playing-indicator').forEach(el => el.classList.add('hidden'));
+
+      const indicator = btnEl ? btnEl.querySelector('.playing-indicator') : null;
+      if (customAudioMap[slotId]) {
+        const audio = new Audio(customAudioMap[slotId].url);
+        activeAudioObj = audio;
+        if (indicator) indicator.classList.remove('hidden');
+        audio.onended = () => {
+          if (indicator) indicator.classList.add('hidden');
+        };
+        audio.play().catch(() => {});
+      } else {
+        let hash = 0;
+        for (let i = 0; i < slotId.length; i++) hash = (hash * 31 + slotId.charCodeAt(i)) % 400;
+        playTone(380 + hash, 0.28, 'sine');
+        if (indicator) {
+          indicator.classList.remove('hidden');
+          setTimeout(() => indicator.classList.add('hidden'), 600);
+        }
+      }
+    }
+
+    function renderAudioButton(slotId, label, extraClasses = '') {
+      const hasCustom = Boolean(customAudioMap[slotId]);
+      const dot = hasCustom
+        ? '<span class="ml-auto w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" title="Loaded"></span>'
+        : '<span class="ml-auto w-2 h-2 rounded-full bg-slate-300 shrink-0" title="Empty slot"></span>';
+      return `
+        <button type="button" data-play-slot="${slotId}" class="audio-play-btn min-w-0 inline-flex items-center gap-2.5 px-3 py-2.5 rounded-2xl border-2 border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/40 text-slate-800 font-semibold transition card-tap ${extraClasses}">
+          <span class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="volume-2" class="w-4 h-4"></i>
+          </span>
+          <span class="text-left text-sm truncate">${label}</span>
+          <span class="playing-indicator hidden flex items-end gap-0.5 h-3.5 ml-1 shrink-0">
+            <span class="wave-bar w-0.5 h-full bg-blue-600 rounded-full"></span>
+            <span class="wave-bar w-0.5 h-full bg-blue-600 rounded-full"></span>
+            <span class="wave-bar w-0.5 h-full bg-blue-600 rounded-full"></span>
+          </span>
+          ${dot}
+        </button>
+      `;
+    }
+
+    // =========================================================================
+    // SVG VISUAL HELPERS (Zero Arabic text, crisp icons/illustrations)
+    // =========================================================================
+    const SVGS = {
+      shower: `<svg viewBox="0 0 160 150" class="w-36 h-36 mx-auto"><rect width="160" height="150" rx="18" fill="#E0F2FE"/><g stroke="#BAE6FD" stroke-width="1.5"><path d="M0 30h160M0 60h160M0 90h160M0 120h160"/><path d="M40 0v150M80 0v150M120 0v150"/></g><path d="M20 10h60c14 0 22 8 22 22v6" stroke="#64748B" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M84 40h36c4 0 6 3 4 6l-6 8h-32l-6-8c-2-3 0-6 4-6z" fill="#94A3B8" stroke="#475569" stroke-width="2"/><ellipse cx="102" cy="55" rx="18" ry="3.5" fill="#CBD5E1"/><g fill="#38BDF8"><path d="M88 66q-3 6 0 9q3-3 0-9z"/><path d="M97 68q-3 6 0 9q3-3 0-9z"/><path d="M106 66q-3 6 0 9q3-3 0-9z"/><path d="M115 68q-3 6 0 9q3-3 0-9z"/><path d="M92 84q-3 6 0 9q3-3 0-9z"/><path d="M111 86q-3 6 0 9q3-3 0-9z"/><path d="M80 98q-3 6 0 9q3-3 0-9z"/><path d="M125 96q-3 6 0 9q3-3 0-9z"/><path d="M70 120q-3 6 0 9q3-3 0-9z"/><path d="M134 118q-3 6 0 9q3-3 0-9z"/></g><path d="M62 150c0-24 14-38 40-38s40 14 40 38z" fill="#F97316"/><rect x="94" y="100" width="16" height="16" rx="4" fill="#FDBA74"/><circle cx="102" cy="84" r="21" fill="#FDBA74"/><path d="M80 82c-2-22 12-30 24-28 14 2 20 14 18 28-6-10-14-14-22-14s-16 4-20 14z" fill="#7C2D12"/><circle cx="82" cy="86" r="4" fill="#FDBA74"/><circle cx="122" cy="86" r="4" fill="#FDBA74"/><path d="M92 86q4 4 8 0M106 86q4 4 8 0" stroke="#1F2937" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M93 96q9 9 18 0z" fill="#B91C1C"/><path d="M96 97q6 4 12 0" stroke="#fff" stroke-width="2" fill="none"/><circle cx="90" cy="92" r="3" fill="#FB7185" opacity=".5"/><circle cx="114" cy="92" r="3" fill="#FB7185" opacity=".5"/><g fill="#fff" opacity=".9"><circle cx="75" cy="40" r="3"/><circle cx="62" cy="52" r="2.5"/><circle cx="130" cy="108" r="3"/></g></svg>`,
+      pilots4: `<svg viewBox="0 0 340 130" class="w-full max-w-md mx-auto"><rect width="340" height="130" rx="16" fill="#E0F2FE"/><circle cx="300" cy="24" r="14" fill="#FDE68A"/><path d="M14 40q10-10 22 0q10-8 20 2h-42z" fill="#fff"/><path d="M230 26q10-10 22 0q10-8 20 2h-42z" fill="#fff"/>${[
+        {x:45,skin:'#FDBA74',hair:'#451A03',glasses:true,mouth:'smile',extra:'mustache'},
+        {x:125,skin:'#8D5524',hair:'#111827',glasses:false,mouth:'open',extra:''},
+        {x:215,skin:'#FCD9B6',hair:'#B45309',glasses:true,mouth:'grin',extra:'ponytail'},
+        {x:295,skin:'#E0A370',hair:'#374151',glasses:false,mouth:'smile',extra:'brows'}
+      ].map(p=>`<g transform="translate(${p.x},0)">${p.extra==='ponytail'?`<path d="M14 62q22 6 12 32q-12-6-12-32z" fill="${p.hair}"/>`:''}<path d="M-26 130c0-32 10-46 26-46s26 14 26 46z" fill="#1E3A8A"/><path d="M-9 84l9 18l9-18z" fill="#fff"/><path d="M-2.5 90h5l2 14l-4.5 5l-4.5-5z" fill="#111827"/><rect x="-24" y="92" width="11" height="4" rx="1" fill="#FBBF24"/><rect x="13" y="92" width="11" height="4" rx="1" fill="#FBBF24"/><path d="M-20 108l8-3l4 2l-4 5z M20 108l-8-3l-4 2l4 5z" fill="#FBBF24"/><circle cx="-14" cy="110" r="3" fill="#FBBF24"/><rect x="-5" y="74" width="10" height="12" fill="${p.skin}"/><ellipse cx="-17" cy="62" rx="4" ry="6" fill="${p.skin}"/><ellipse cx="17" cy="62" rx="4" ry="6" fill="${p.skin}"/><circle cx="0" cy="60" r="18" fill="${p.skin}"/><path d="M-18 56c0-22 36-22 36 0z" fill="#1E3A8A"/><path d="M-22 54h44l6 5h-56z" fill="#0F172A"/><rect x="-18" y="48" width="36" height="5" fill="#FBBF24"/><circle cx="0" cy="42" r="4.5" fill="#FBBF24"/><path d="M-2 42h4M0 39v6" stroke="#92400E" stroke-width="1.2"/>${p.glasses?`<path d="M-14 60h28" stroke="#111827" stroke-width="2"/><path d="M-14 58h12q1 9-6 9q-7 0-6-9zM2 58h12q1 9-6 9q-7 0-6-9z" fill="#0F172A"/><path d="M-12 60l4 0M4 60l4 0" stroke="#93C5FD" stroke-width="1.5"/>`:`<circle cx="-7" cy="61" r="3.6" fill="#fff"/><circle cx="7" cy="61" r="3.6" fill="#fff"/><circle cx="-6.5" cy="61.5" r="2" fill="#111827"/><circle cx="7.5" cy="61.5" r="2" fill="#111827"/>${p.extra==='brows'?'<path d="M-12 54l8-2M12 54l-8-2" stroke="#111827" stroke-width="2" stroke-linecap="round"/>':''}`}${p.extra==='mustache'?`<path d="M-9 70q4-5 9 0q5-5 9 0q-4 4-9 1q-5 3-9-1z" fill="${p.hair}"/>`:''}${p.mouth==='open'?'<path d="M-6 70q6 10 12 0z" fill="#7F1D1D"/><path d="M-4 71h8" stroke="#fff" stroke-width="2"/>':p.mouth==='grin'?'<path d="M-8 69q8 10 16 0z" fill="#fff" stroke="#9F1239" stroke-width="1.5"/>':'<path d="M-6 70q6 6 12 0" stroke="#9F1239" stroke-width="2.2" fill="none" stroke-linecap="round"/>'}<circle cx="-12" cy="68" r="2.8" fill="#FB7185" opacity=".45"/><circle cx="12" cy="68" r="2.8" fill="#FB7185" opacity=".45"/></g>`).join('')}</svg>`,
+      syriaFlagNew: `<svg viewBox="0 0 180 120" class="w-full h-24 rounded-xl border border-slate-200"><rect width="180" height="40" y="0" fill="#007A3D"/><rect width="180" height="40" y="40" fill="#FFFFFF"/><rect width="180" height="40" y="80" fill="#000000"/>${[45,90,135].map(cx=>`<polygon transform="translate(${cx},60)" points="0,-13 3.8,-4 12.4,-4 5.6,2.4 8,11 0,6 -8,11 -5.6,2.4 -12.4,-4 -3.8,-4" fill="#CE1126"/>`).join('')}</svg>`,
+      flagOther1: `<svg viewBox="0 0 180 120" class="w-full h-24 rounded-xl border border-slate-200"><rect width="180" height="40" y="0" fill="#000000"/><rect width="180" height="40" y="40" fill="#FFFFFF"/><rect width="180" height="40" y="80" fill="#007A3D"/><polygon points="0,0 80,60 0,120" fill="#CE1126"/><polygon transform="translate(26,60)" points="0,-11 2.4,-3.3 9.9,-4.9 4.9,1.1 8.6,7.8 1.2,5 -3.3,10.7 -3.1,2.7 -10.1,-0.6 -2.6,-3.2" fill="#FFFFFF"/></svg>`,
+      flagOther2: `<svg viewBox="0 0 180 120" class="w-full h-24 rounded-xl border border-slate-200"><rect width="180" height="120" fill="#FFFFFF"/><rect width="180" height="30" y="0" fill="#ED1C24"/><rect width="180" height="30" y="90" fill="#ED1C24"/><path d="M90 34l8 14l-4 0l9 12l-5 0l10 14l-18 0v8h-0v-8h-18l10-14l-5 0l9-12l-4 0z" fill="#00A651"/><path d="M89 82h2v8h-2z" fill="#7C4A1E"/></svg>`,
+      flagOther3: `<svg viewBox="0 0 180 120" class="w-full h-24 rounded-xl border border-slate-200"><rect width="60" height="120" x="0" fill="#0055A4"/><rect width="60" height="120" x="60" fill="#FFFFFF"/><rect width="60" height="120" x="120" fill="#EF4135"/></svg>`,
+      plane(colorHex, num) {
+        const w = [58,66,74,82,90,98,106,114,122,130,138,146].map(x => `<circle cx="${x}" cy="47" r="2.2" fill="#93C5FD" stroke="#64748B" stroke-width=".6"/>`).join('');
+        return `<svg viewBox="0 0 210 110" class="w-full h-24 mx-auto"><rect width="210" height="110" rx="14" fill="#E0F2FE"/><path d="M14 22q8-8 18 0q8-6 16 2h-34z" fill="#fff"/><path d="M150 14q8-8 18 0q8-6 16 2h-34z" fill="#fff"/><path d="M112 42L90 28h16l28 14z" fill="${colorHex}" opacity=".55"/><path d="M30 46L8 36h16l32 8z" fill="${colorHex}" opacity=".6"/><path d="M26 46L14 8h24l28 36z" fill="${colorHex}"/><text x="31" y="32" text-anchor="middle" font-size="12" font-weight="800" fill="#FFFFFF">${num}</text><path d="M16 52C16 44 28 38 42 38H160C182 38 198 46 200 54C198 62 182 68 160 68H42C28 68 16 62 16 52Z" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/><path d="M20 58C22 62 30 66 42 66H160C180 66 192 62 197 58z" fill="#E2E8F0"/>${w}<path d="M176 43l13 4l-11 3z" fill="#1E293B"/><path d="M104 62L72 94h22l44-32z" fill="${colorHex}"/><path d="M104 62L72 94h6l30-30z" fill="#000" opacity=".12"/><ellipse cx="112" cy="76" rx="16" ry="7.5" fill="#64748B" stroke="#334155" stroke-width="1.2"/><ellipse cx="126" cy="76" rx="3.5" ry="6.5" fill="#1E293B"/><text x="96" y="62" text-anchor="middle" font-size="14" font-weight="800" fill="${colorHex}" stroke="#FFFFFF" stroke-width=".6">#${num}</text></svg>`;
+      },
+      yallaGoLogo: `<svg viewBox="0 0 140 90" class="w-full h-20 mx-auto"><rect x="1" y="1" width="138" height="88" rx="18" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/><text x="70" y="49" text-anchor="middle" textLength="108" lengthAdjust="spacingAndGlyphs" font-size="25" font-weight="800" fill="#000000" font-family="Poppins, 'Avenir Next', 'Helvetica Neue', Arial, sans-serif" letter-spacing="-0.5">YallaGo!</text><path d="M16 56L124 55L122 59L48 68Z" fill="#2F7CF6"/></svg>`,
+      fakeLogo1: `<svg viewBox="0 0 140 90" class="w-full h-20 mx-auto"><rect width="140" height="90" rx="16" fill="#3DB54A"/><path d="M34 33c8-8 24-8 34 0" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity="0"/><text x="70" y="52" text-anchor="middle" font-size="25" font-weight="800" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" letter-spacing="-1">careem</text><path d="M44 62q26 14 52 0" stroke="#FFFFFF" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`,
+      fakeLogo2: `<svg viewBox="0 0 140 90" class="w-full h-20 mx-auto"><rect width="140" height="90" rx="16" fill="#000000"/><text x="70" y="58" text-anchor="middle" font-size="38" font-weight="700" fill="#FFFFFF" font-family="Helvetica, Arial, sans-serif" letter-spacing="-1.5">Uber</text></svg>`,
+      fakeLogo3: `<svg viewBox="0 0 140 90" class="w-full h-20 mx-auto"><rect width="140" height="90" rx="16" fill="#34D186"/><path d="M32 18l-12 30h13l-5 24l22-34H37l10-20z" fill="#FFFFFF" opacity="0"/><path d="M30 20l-9 28h11l-4 22l20-31H37l8-19z" fill="#0F172A"/><text x="98" y="56" text-anchor="middle" font-size="30" font-weight="800" fill="#0F172A" font-family="Arial, Helvetica, sans-serif">Bolt</text></svg>`,
+      landmarkOld: `<svg viewBox="0 0 160 90" class="w-full h-20 rounded-xl"><defs><linearGradient id="skyOld" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset="1" stop-color="#FED7AA"/></linearGradient></defs><rect width="160" height="90" rx="12" fill="url(#skyOld)"/><rect x="0" y="62" width="160" height="28" fill="#B45309"/><path d="M0 62h160" stroke="#92400E" stroke-width="2"/><g fill="#92400E"><rect x="0" y="54" width="10" height="8"/><rect x="14" y="54" width="10" height="8"/><rect x="136" y="54" width="10" height="8"/><rect x="150" y="54" width="10" height="8"/></g><rect x="22" y="36" width="9" height="28" fill="#F5F5F4"/><path d="M22 36l4.5-9l4.5 9z" fill="#0F766E"/><rect x="21" y="44" width="11" height="2" fill="#A8A29E"/><path d="M44 62V50c0-14 28-14 28 0v12z" fill="#D6D3D1"/><path d="M44 50c0-18 28-18 28 0z" fill="#0F766E"/><path d="M58 28v-6" stroke="#CA8A04" stroke-width="2"/><circle cx="58" cy="21" r="2" fill="#CA8A04"/><rect x="78" y="34" width="10" height="30" fill="#F5F5F4"/><path d="M78 34l5-10l5 10z" fill="#0F766E"/><rect x="77" y="44" width="12" height="2" fill="#A8A29E"/><path d="M96 64V46c0-6 4-9 10-9h14c8 0 12 4 12 12v15z" fill="#E7E5E4"/><path d="M104 64V52a9 9 0 0 1 18 0v12z" fill="#78350F"/><path d="M104 64V52a9 9 0 0 1 18 0" stroke="#451A03" stroke-width="2" fill="none"/><rect x="100" y="39" width="26" height="3" fill="#A8A29E"/><g fill="#451A03"><rect x="48" y="52" width="4" height="7" rx="2"/><rect x="58" y="52" width="4" height="7" rx="2"/><rect x="26" y="52" width="0" height="0"/></g></svg>`,
+      landmarkMezzeh: `<svg viewBox="0 0 160 90" class="w-full h-20 rounded-xl"><rect width="160" height="90" rx="12" fill="#DBEAFE"/><path d="M0 52h160v38H0z" fill="#94A3B8"/><g fill="#CBD5E1"><rect x="8" y="22" width="22" height="30"/><rect x="34" y="12" width="20" height="40"/><rect x="108" y="16" width="22" height="36"/><rect x="134" y="28" width="20" height="24"/></g><g fill="#60A5FA"><rect x="12" y="27" width="5" height="5"/><rect x="21" y="27" width="5" height="5"/><rect x="12" y="38" width="5" height="5"/><rect x="21" y="38" width="5" height="5"/><rect x="38" y="18" width="5" height="5"/><rect x="46" y="18" width="5" height="5"/><rect x="38" y="30" width="5" height="5"/><rect x="46" y="30" width="5" height="5"/><rect x="112" y="22" width="5" height="5"/><rect x="121" y="22" width="5" height="5"/><rect x="112" y="34" width="5" height="5"/><rect x="121" y="34" width="5" height="5"/></g><ellipse cx="80" cy="68" rx="48" ry="16" fill="#64748B"/><ellipse cx="80" cy="66" rx="42" ry="13" fill="#16A34A"/><ellipse cx="80" cy="66" rx="30" ry="9" fill="#E2E8F0"/><ellipse cx="80" cy="66" rx="22" ry="6.5" fill="#38BDF8"/><rect x="77" y="38" width="6" height="28" rx="2" fill="#F8FAFC"/><path d="M80 34c-8 0-12 6-12 10h24c0-4-4-10-12-10z" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/><path d="M71 40q-6 10-2 20M89 40q6 10 2 20" stroke="#BAE6FD" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M80 30v8" stroke="#BAE6FD" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+      landmarkMowasat: `<svg viewBox="0 0 160 90" class="w-full h-20 rounded-xl"><rect width="160" height="90" rx="12" fill="#FEF3C7"/><path d="M0 60h160v30H0z" fill="#78716C"/><path d="M0 74h160" stroke="#FDE68A" stroke-width="2" stroke-dasharray="10 8"/><g fill="#D6D3D1"><rect x="6" y="26" width="26" height="34"/><rect x="128" y="20" width="26" height="40"/></g><g fill="#F59E0B"><rect x="11" y="32" width="6" height="6"/><rect x="21" y="32" width="6" height="6"/><rect x="11" y="44" width="6" height="6"/><rect x="21" y="44" width="6" height="6"/><rect x="133" y="26" width="6" height="6"/><rect x="143" y="26" width="6" height="6"/><rect x="133" y="38" width="6" height="6"/><rect x="143" y="38" width="6" height="6"/></g><ellipse cx="80" cy="62" rx="26" ry="8" fill="#16A34A"/><path d="M62 62V30c0-6 4-8 8-8h20c4 0 8 2 8 8v32z" fill="#D97706"/><path d="M68 62V34c0-8 24-8 24 0v28z" fill="#FDE68A"/><path d="M80 22V10" stroke="#78350F" stroke-width="3"/><path d="M80 10l14 4l-14 4z" fill="#DC2626"/><circle cx="80" cy="46" r="6" fill="#B45309"/><path d="M62 62h36" stroke="#78350F" stroke-width="3"/></svg>`,
+      landmarkUmayyad: `<svg viewBox="0 0 160 90" class="w-full h-20 rounded-xl"><rect width="160" height="90" rx="12" fill="#EDE9FE"/><path d="M0 66h160v24H0z" fill="#A8A29E"/><path d="M10 56h140v10H10z" fill="#D6D3D1"/><path d="M24 56V30c0-8 8-10 14-10h84c6 0 14 2 14 10v26z" fill="#E7E5E4" stroke="#A8A29E" stroke-width="1.5"/><g fill="#7C3AED" opacity=".75"><rect x="30" y="28" width="100" height="4"/><rect x="30" y="38" width="100" height="4"/><rect x="30" y="48" width="100" height="4"/></g><rect x="68" y="20" width="24" height="36" fill="#D6D3D1" stroke="#A8A29E" stroke-width="1.5"/><rect x="76" y="40" width="8" height="16" fill="#6D28D9"/><path d="M80 20V8" stroke="#44403C" stroke-width="2.5"/><path d="M80 8h18v10H80z" fill="#16A34A"/><path d="M80 12h18v3H80z" fill="#fff"/><path d="M80 15h18v3H80z" fill="#000"/><ellipse cx="80" cy="73" rx="34" ry="8" fill="#78716C"/><ellipse cx="80" cy="71" rx="28" ry="6" fill="#38BDF8"/><path d="M80 71V60M80 60q-8 2-10 8M80 60q8 2 10 8" stroke="#E0F2FE" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>`,
+      landmark(bg, iconColor) {
+        return `<svg viewBox="0 0 160 90" class="w-full h-20 rounded-xl"><rect width="160" height="90" rx="12" fill="${bg}"/><circle cx="80" cy="45" r="22" fill="${iconColor}" opacity="0.2"/><path d="M55 62h50M65 62V42l15-12 15 12v20" stroke="${iconColor}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      }
+    };
+
+    // =========================================================================
+    // 25 STAGES DATA MODEL (Exact order requested)
+    // =========================================================================
+    const STAGES = [
+      {
+        id: 1,
+        type: 'match10',
+        title: 'Stage 1: Match Questions to Answers',
+        subtitle: 'Listen to each Question (left) and connect it to the matching Answer (right).',
+        pairs: Array.from({ length: 10 }, (_, i) => ({
+          id: i + 1,
+          qSlot: `q1_question_${i + 1}`,
+          aSlot: `q1_answer_${i + 1}`
+        }))
+      },
+      {
+        id: 2,
+        type: 'family_tree',
+        title: 'Stage 2: Family Tree',
+        subtitle: 'Listen to clips (1 - 10) and enter each number in the Family Tree.',
+        members: [
+          { id: 'ff', label: "Father's Father", icon: '👴👨', row: 'top', expected: '2' },
+          { id: 'fm', label: "Father's Mother", icon: '👵👨', row: 'top', expected: '8' },
+          { id: 'mf', label: "Mother's Father", icon: '👴👩', row: 'top', expected: '10' },
+          { id: 'mm', label: "Mother's Mother", icon: '👵👩', row: 'top', expected: '5' },
+          { id: 'pu', label: "Father's Brother", icon: '👨', row: 'mid', expected: '7' },
+          { id: 'pa', label: "Father's Sister", icon: '👩', row: 'mid', expected: '4' },
+          { id: 'fa', label: 'Father', icon: '👨', row: 'mid', expected: '6' },
+          { id: 'mo', label: 'Mother', icon: '👩', row: 'mid', expected: '1' },
+          { id: 'mu', label: "Mother's Brother", icon: '👨', row: 'mid', expected: '3' },
+          { id: 'ma', label: "Mother's Sister", icon: '👩', row: 'mid', expected: '9' }
+        ]
+      },
+      {
+        id: 3,
+        type: 'odd_one_out',
+        title: 'Stage 3: Find the Odd One Out',
+        subtitle: 'Listen to the audio options in each round and tap the one that does not belong.',
+        rounds: [
+          { round: 1, options: 4, correctIdx: 1 },
+          { round: 2, options: 4, correctIdx: 3 },
+          { round: 3, options: 4, correctIdx: 1 },
+          { round: 4, options: 4, correctIdx: 1 },
+          { round: 5, options: 4, correctIdx: 3 },
+          { round: 6, options: 4, correctIdx: 1 },
+          { round: 7, options: 4, correctIdx: 3 }
+        ]
+      },
+      {
+        id: 4,
+        type: 'order_days',
+        title: 'Stage 4: Order the Days of the Week',
+        subtitle: 'Listen to each day audio and place them in order from Box 1 to Box 7.',
+        days: [
+          { id: 'd1', slot: 'q4_day_1', label: 'Audio A' },
+          { id: 'd2', slot: 'q4_day_2', label: 'Audio B' },
+          { id: 'd3', slot: 'q4_day_3', label: 'Audio C' },
+          { id: 'd4', slot: 'q4_day_4', label: 'Audio D' },
+          { id: 'd5', slot: 'q4_day_5', label: 'Audio E' },
+          { id: 'd6', slot: 'q4_day_6', label: 'Audio F' },
+          { id: 'd7', slot: 'q4_day_7', label: 'Audio G' }
+        ]
+      },
+      {
+        id: 5,
+        type: 'text_input',
+        title: 'Stage 5',
+        questionText: "Give me two fruit there's color is green",
+        placeholder: 'Type two green fruits (e.g., kiwi, green apple)...'
+      },
+      {
+        id: 6,
+        type: 'text_input',
+        title: 'Stage 6',
+        questionText: "Give me two vegetables there's color is green",
+        placeholder: 'Type two green vegetables (e.g., cucumber, lettuce)...'
+      },
+      {
+        id: 7,
+        type: 'text_input',
+        title: 'Stage 7',
+        questionText: 'Give me vegetables you like',
+        placeholder: 'Type vegetables you like...'
+      },
+      {
+        id: 8,
+        type: 'text_input',
+        title: 'Stage 8',
+        questionText: 'Give me fruits you like',
+        placeholder: 'Type fruits you like...'
+      },
+      {
+        id: 9,
+        type: 'image_choice',
+        title: 'Stage 9',
+        promptSlot: 'q9_question_where_live',
+        promptLabel: 'Play Question Audio',
+        options: [
+          { id: 'old', label: 'Old Damascus', svg: SVGS.landmarkOld },
+          { id: 'mezzeh', label: 'Mezzeh (Al-Huda Square)', svg: SVGS.landmarkMezzeh },
+          { id: 'mowasat', label: 'Al-Mowasat Square', svg: SVGS.landmarkMowasat },
+          { id: 'umayyad', label: 'Umayyad Square', svg: SVGS.landmarkUmayyad }
+        ],
+        correctId: 'mezzeh'
+      },
+      {
+        id: 10,
+        type: 'image_choice',
+        title: 'Stage 10',
+        questionText: 'Which logo belongs to the transportation app in Syria?',
+        options: [
+          { id: 'yallago', label: 'YallaGo!', svg: SVGS.yallaGoLogo },
+          { id: 'careem', label: 'Careem', svg: SVGS.fakeLogo1 },
+          { id: 'uber', label: 'Uber', svg: SVGS.fakeLogo2 },
+          { id: 'bolt', label: 'Bolt', svg: SVGS.fakeLogo3 }
+        ],
+        correctId: 'yallago'
+      },
+      {
+        id: 11,
+        type: 'number_choice',
+        title: 'Stage 11',
+        promptSlot: 'q11_question_pilots',
+        promptLabel: 'Play Question Audio',
+        visualSvg: SVGS.pilots4,
+        numbers: [1, 2, 3, 4],
+        correctNum: 4
+      },
+      {
+        id: 12,
+        type: 'color_rounds',
+        title: 'Stage 12: Colors',
+        subtitle: 'Listen to the color in each round and tap the matching color card.',
+        rounds: [
+          { round: 1, slot: 'q12_round1_green', target: 'green' },
+          { round: 2, slot: 'q12_round2_red', target: 'red' },
+          { round: 3, slot: 'q12_round3_yellow', target: 'yellow' }
+        ]
+      },
+      {
+        id: 13,
+        type: 'audio_3_choice',
+        title: 'Stage 13',
+        visualSvg: SVGS.shower,
+        options: [
+          { id: 'opt1', label: 'Option 1', slot: 'q13_opt_1' },
+          { id: 'opt2', label: 'Option 2', slot: 'q13_opt_2' },
+          { id: 'opt3', label: 'Option 3', slot: 'q13_opt_3' }
+        ],
+        correctId: 'opt1'
+      },
+      {
+        id: 14,
+        type: 'audio_3_choice',
+        title: 'Stage 14',
+        questionText: 'After gift',
+        options: [
+          { id: 'opt1', label: 'Option 1', slot: 'q14_opt_1' },
+          { id: 'opt2', label: 'Option 2', slot: 'q14_opt_2' },
+          { id: 'opt3', label: 'Option 3', slot: 'q14_opt_3' }
+        ],
+        correctId: 'opt1'
+      },
+      {
+        id: 15,
+        type: 'audio_3_choice',
+        title: 'Stage 15',
+        questionText: "When I say 'Men aeoni' u should say",
+        options: [
+          { id: 'opt1', label: 'Option 1', slot: 'q15_opt_1' },
+          { id: 'opt2', label: 'Option 2', slot: 'q15_opt_2' },
+          { id: 'opt3', label: 'Option 3', slot: 'q15_opt_3' }
+        ],
+        correctId: 'opt1'
+      },
+      {
+        id: 16,
+        type: 'audio_3_choice',
+        title: 'Stage 16',
+        questionText: 'When asking for help',
+        options: [
+          { id: 'opt1', label: 'Option 1', slot: 'q16_opt_1' },
+          { id: 'opt2', label: 'Option 2', slot: 'q16_opt_2' },
+          { id: 'opt3', label: 'Option 3', slot: 'q16_opt_3' }
+        ],
+        correctId: 'opt1'
+      },
+      {
+        id: 17,
+        type: 'audio_3_choice',
+        title: 'Stage 17',
+        questionText: 'When saying goodbye',
+        options: [
+          { id: 'opt1', label: 'Option 1', slot: 'q17_opt_1' },
+          { id: 'opt2', label: 'Option 2', slot: 'q17_opt_2' },
+          { id: 'opt3', label: 'Option 3', slot: 'q17_opt_3' }
+        ],
+        correctId: 'opt1'
+      },
+      {
+        id: 18,
+        type: 'audio_3_choice',
+        title: 'Stage 18',
+        questionText: 'After coughing',
+        options: [
+          { id: 'opt1', label: 'Option 1', slot: 'q18_opt_1' },
+          { id: 'opt2', label: 'Option 2', slot: 'q18_opt_2' },
+          { id: 'opt3', label: 'Option 3', slot: 'q18_opt_3' }
+        ],
+        correctId: 'opt1'
+      },
+      {
+        id: 19,
+        type: 'audio_3_choice',
+        title: 'Stage 19',
+        questionText: "When someone says 'Nice to meet you'",
+        options: [
+          { id: 'opt1', label: 'Option 1', slot: 'q19_opt_1' },
+          { id: 'opt2', label: 'Option 2', slot: 'q19_opt_2' },
+          { id: 'opt3', label: 'Option 3', slot: 'q19_opt_3' }
+        ],
+        correctId: 'opt1'
+      },
+      {
+        id: 20,
+        type: 'image_choice',
+        title: 'Stage 20',
+        questionText: 'What is the new flag of Syria?',
+        options: [
+          { id: 'syria_new', label: 'Option A', svg: SVGS.syriaFlagNew },
+          { id: 'other1', label: 'Option B', svg: SVGS.flagOther1 },
+          { id: 'other2', label: 'Option C', svg: SVGS.flagOther2 },
+          { id: 'other3', label: 'Option D', svg: SVGS.flagOther3 }
+        ],
+        correctId: 'syria_new'
+      },
+      {
+        id: 21,
+        type: 'name_choice',
+        title: 'Stage 21',
+        questionText: 'Who is your favorite teacher?',
+        options: ['Sara', 'Lina', 'Omar', 'Nour'],
+        correctName: 'Sara'
+      },
+      {
+        id: 22,
+        type: 'drag_to_target',
+        title: 'Stage 22',
+        promptSlot: 'q22_sister_apples',
+        promptLabel: 'Play Question Audio',
+        targetLabel: 'Box',
+        targetIcon: '📦',
+        targetType: 'apple',
+        targetCount: 2,
+        fruits: [
+          { id: 'f1', type: 'apple', emoji: '🍎' },
+          { id: 'f2', type: 'banana', emoji: '🍌' },
+          { id: 'f3', type: 'apple', emoji: '🍎' },
+          { id: 'f4', type: 'orange', emoji: '🍊' },
+          { id: 'f5', type: 'grapes', emoji: '🍇' },
+          { id: 'f6', type: 'strawberry', emoji: '🍓' },
+          { id: 'f7', type: 'apple', emoji: '🍎' },
+          { id: 'f8', type: 'pear', emoji: '🍐' }
+        ]
+      },
+      {
+        id: 23,
+        type: 'drag_to_target',
+        title: 'Stage 23',
+        promptSlot: 'q23_sister_bananas',
+        promptLabel: 'Play Question Audio',
+        targetLabel: 'Chair',
+        targetIcon: '🪑',
+        targetType: 'banana',
+        targetCount: 1,
+        fruits: [
+          { id: 'b1', type: 'apple', emoji: '🍎' },
+          { id: 'b2', type: 'banana', emoji: '🍌' },
+          { id: 'b3', type: 'orange', emoji: '🍊' },
+          { id: 'b4', type: 'grapes', emoji: '🍇' },
+          { id: 'b5', type: 'banana', emoji: '🍌' },
+          { id: 'b6', type: 'strawberry', emoji: '🍓' },
+          { id: 'b7', type: 'watermelon', emoji: '🍉' },
+          { id: 'b8', type: 'pear', emoji: '🍐' }
+        ]
+      },
+      {
+        id: 24,
+        type: 'image_choice',
+        title: 'Stage 24',
+        promptSlot: 'q24_flight12_blue',
+        promptLabel: 'Play Question Audio',
+        options: [
+          { id: 'blue12', label: 'Flight #12', svg: SVGS.plane('#2563EB', '12') },
+          { id: 'red7', label: 'Flight #7', svg: SVGS.plane('#DC2626', '7') },
+          { id: 'green12', label: 'Flight #12', svg: SVGS.plane('#16A34A', '12') },
+          { id: 'amber5', label: 'Flight #5', svg: SVGS.plane('#D97706', '5') }
+        ],
+        correctId: 'blue12'
+      },
+      {
+        id: 25,
+        type: 'image_choice',
+        title: 'Stage 25',
+        promptSlot: 'q25_flight7_pink',
+        promptLabel: 'Play Question Audio',
+        options: [
+          { id: 'pink7', label: 'Flight #7', svg: SVGS.plane('#EC4899', '7') },
+          { id: 'blue7', label: 'Flight #7', svg: SVGS.plane('#2563EB', '7') },
+          { id: 'purple12', label: 'Flight #12', svg: SVGS.plane('#7C3AED', '12') },
+          { id: 'orange3', label: 'Flight #3', svg: SVGS.plane('#EA580C', '3') }
+        ],
+        correctId: 'pink7'
+      }
+    ];
+
+    // =========================================================================
+    // STATE
+    // =========================================================================
+    let currentIdx = 0;
+    const verifiedStages = new Set();
+    const mistakeLog = []; // {key, stageId, prompt, chosen, correct}
+    const missedStages = new Set(); // stages with at least one wrong Check (first-attempt accuracy)
+    const stageState = {};
+
+    function getStageState(id) {
+      if (!stageState[id]) stageState[id] = {};
+      return stageState[id];
+    }
+
+    // =========================================================================
+    // RENDERING
+    // =========================================================================
+    function render() {
+      if (currentIdx >= STAGES.length) {
+        renderCompletion();
+        return;
+      }
+      const stage = STAGES[currentIdx];
+      const st = getStageState(stage.id);
+
+      document.getElementById('header-stage-label').textContent = `Stage ${stage.id} / ${STAGES.length}`;
+      document.getElementById('progress-bar').style.width = `${((currentIdx + 1) / STAGES.length) * 100}%`;
+
+      const isVerified = verifiedStages.has(stage.id);
+      document.getElementById('btn-next').classList.toggle('hidden', !isVerified);
+      document.getElementById('btn-check').classList.toggle('hidden', isVerified);
+
+      const banner = document.getElementById('feedback-banner');
+      banner.classList.add('hidden');
+      if (isVerified) {
+        showBanner('Verified! Tap Next to continue.', 'success');
+      }
+
+      const contentEl = document.getElementById('stage-content');
+      contentEl.innerHTML = buildStageHTML(stage, st);
+      attachStageListeners(stage, st);
+      if (window.lucide) lucide.createIcons();
+      if (stage.type === 'match10') {
+        requestAnimationFrame(() => drawMatchLines(st));
+      }
+    }
+
+    function showBanner(msg, type) {
+      const banner = document.getElementById('feedback-banner');
+      banner.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-800', 'border-emerald-200', 'bg-amber-50', 'text-amber-800', 'border-amber-200', 'border');
+      if (type === 'success') {
+        banner.classList.add('bg-emerald-50', 'text-emerald-800', 'border', 'border-emerald-200');
+        banner.innerHTML = `<i data-lucide="check-circle-2" class="w-6 h-6 text-emerald-600 shrink-0"></i><span>${msg}</span>`;
+      } else {
+        banner.classList.add('bg-amber-50', 'text-amber-800', 'border', 'border-amber-200');
+        banner.innerHTML = `<i data-lucide="alert-circle" class="w-6 h-6 text-amber-600 shrink-0"></i><span>${msg}</span>`;
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function buildStageHTML(stage, st) {
+      let header = `
+        <div class="shrink-0 space-y-0.5">
+          <div class="flex items-center justify-between gap-2">
+            <h1 class="text-lg sm:text-2xl font-extrabold text-slate-900 leading-tight">${stage.title}</h1>
+            <span class="shrink-0 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">Stage ${stage.id}</span>
+          </div>
+          ${stage.subtitle ? `<p class="text-slate-500 text-xs sm:text-sm leading-snug">${stage.subtitle}</p>` : ''}
+        </div>
+      `;
+
+      if (stage.type === 'match10') {
+        if (!st.connections) st.connections = {};
+        const lineColors = ['#2563EB','#16A34A','#D97706','#DC2626','#7C3AED','#0891B2','#DB2777','#4F46E5','#059669','#EA580C'];
+        return header + `
+          <div class="flex items-center justify-between text-xs text-slate-500 bg-slate-50 px-3 py-1.5 rounded-xl shrink-0">
+            <span>Listen & tap (or drag) from Left to Right to connect.</span>
+            <button type="button" id="btn-clear-lines" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-semibold text-slate-700 shrink-0">Clear</button>
+          </div>
+          <div id="match-container" class="relative flex-1 min-h-0 grid grid-cols-2 gap-12 sm:gap-24 items-stretch touch-none select-none">
+            <svg id="match-svg" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+            <div class="flex flex-col justify-between gap-1 z-20 min-w-0">
+              ${stage.pairs.map(p => {
+                const isActive = st.activeLeft === p.id;
+                const isConnected = Boolean(st.connections[p.id]);
+                const c = lineColors[(p.id - 1) % lineColors.length];
+                const hasAudio = Boolean(customAudioMap[p.qSlot]);
+                return `
+                  <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                    <button type="button" data-play-slot="${p.qSlot}" data-left-connect="${p.id}" class="flex-1 min-w-0 h-full max-h-11 px-2 sm:px-3 rounded-xl border-2 flex items-center gap-2 transition card-tap ${isActive ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-200' : isConnected ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-200 bg-white hover:border-blue-300'}">
+                      <span class="w-7 h-7 rounded-lg ${hasAudio ? 'bg-emerald-600' : 'bg-blue-600'} text-white flex items-center justify-center shrink-0">
+                        <i data-lucide="volume-2" class="w-4 h-4"></i>
+                      </span>
+                      <span class="font-bold text-xs sm:text-sm text-slate-800 truncate">Q${p.id}</span>
+                      <span class="playing-indicator hidden flex items-end gap-0.5 h-3 ml-auto">
+                        <span class="wave-bar w-0.5 h-full bg-blue-600 rounded-full"></span>
+                        <span class="wave-bar w-0.5 h-full bg-blue-600 rounded-full"></span>
+                      </span>
+                    </button>
+                    <button type="button" data-left-node="${p.id}" style="${isConnected ? `background-color:${c};border-color:${c};color:#fff;` : ''}" class="w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 flex items-center justify-center text-[11px] font-bold shrink-0 transition ${isActive ? 'bg-blue-600 border-blue-600 text-white scale-110' : isConnected ? '' : 'bg-white border-slate-300 text-slate-600'}">
+                      ${p.id}
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            <div class="flex flex-col justify-between gap-1 z-20 min-w-0">
+              ${stage.pairs.map(p => {
+                const connectedFrom = Object.keys(st.connections).find(k => st.connections[k] === p.id);
+                const c = connectedFrom ? lineColors[(Number(connectedFrom) - 1) % lineColors.length] : '';
+                const hasAudio = Boolean(customAudioMap[p.aSlot]);
+                return `
+                  <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                    <button type="button" data-right-node="${p.id}" style="${connectedFrom ? `background-color:${c};border-color:${c};color:#fff;` : ''}" class="w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 flex items-center justify-center text-[11px] font-bold shrink-0 transition ${connectedFrom ? '' : 'bg-white border-slate-300 text-slate-600 hover:border-blue-400'}">
+                      ${connectedFrom || '•'}
+                    </button>
+                    <button type="button" data-play-slot="${p.aSlot}" data-right-connect="${p.id}" class="flex-1 min-w-0 h-full max-h-11 px-2 sm:px-3 rounded-xl border-2 flex items-center gap-2 transition card-tap ${connectedFrom ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-200 bg-white hover:border-blue-300'}">
+                      <span class="w-7 h-7 rounded-lg ${hasAudio ? 'bg-emerald-600' : 'bg-indigo-600'} text-white flex items-center justify-center shrink-0">
+                        <i data-lucide="volume-2" class="w-4 h-4"></i>
+                      </span>
+                      <span class="font-bold text-xs sm:text-sm text-slate-800 truncate">A${p.id}</span>
+                      <span class="playing-indicator hidden flex items-end gap-0.5 h-3 ml-auto">
+                        <span class="wave-bar w-0.5 h-full bg-indigo-600 rounded-full"></span>
+                        <span class="wave-bar w-0.5 h-full bg-indigo-600 rounded-full"></span>
+                      </span>
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      if (stage.type === 'family_tree') {
+        if (!st.inputs) st.inputs = {};
+        const topMembers = stage.members.filter(m => m.row === 'top');
+        const midMembers = stage.members.filter(m => m.row === 'mid');
+        const renderTreeNode = (m) => `
+          <div class="bg-white/95 backdrop-blur-xs border-2 border-emerald-500/40 rounded-xl p-1 sm:p-1.5 text-center flex flex-col items-center justify-between gap-0.5 shadow-sm min-w-0 z-10">
+            <div class="text-lg sm:text-xl leading-none">${m.icon}</div>
+            <div class="font-bold text-slate-800 text-[9px] sm:text-[11px] leading-tight">${m.label}</div>
+            <input type="number" min="1" max="10" data-family-id="${m.id}" value="${st.inputs[m.id] || ''}" placeholder="#" class="w-10 sm:w-12 text-center text-xs sm:text-sm font-extrabold py-0.5 rounded-lg border-2 border-slate-300 focus:border-blue-500 focus:outline-none bg-slate-50" />
+          </div>
+        `;
+        return header + `
+          <div class="bg-slate-50 rounded-xl p-1.5 border border-slate-200 shrink-0">
+            <div class="grid grid-cols-5 sm:grid-cols-10 gap-1">
+              ${[1,2,3,4,5,6,7,8,9,10].map(n => `
+                <button type="button" data-play-slot="q2_voice_${n}" class="audio-play-btn flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg border border-slate-200 bg-white hover:border-blue-400 text-xs font-bold text-slate-800 card-tap">
+                  <span class="w-4 h-4 rounded ${customAudioMap[`q2_voice_${n}`] ? 'bg-emerald-600' : 'bg-blue-600'} text-white flex items-center justify-center shrink-0">
+                    <i data-lucide="volume-2" class="w-2.5 h-2.5"></i>
+                  </span>
+                  <span>${n}</span>
+                  <span class="playing-indicator hidden flex items-end gap-0.5 h-2">
+                    <span class="wave-bar w-0.5 h-full bg-blue-600 rounded-full"></span>
+                    <span class="wave-bar w-0.5 h-full bg-blue-600 rounded-full"></span>
+                  </span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="relative flex-1 min-h-0 rounded-2xl border border-emerald-200 overflow-hidden bg-gradient-to-b from-sky-50 via-emerald-50/70 to-amber-50/60 p-2 sm:p-3 flex flex-col justify-between">
+            <!-- Real Tree Canopy & Trunk SVG Background -->
+            <svg viewBox="0 0 400 280" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none">
+              <ellipse cx="200" cy="105" rx="188" ry="98" fill="#DCFCE7" opacity="0.85" />
+              <ellipse cx="115" cy="85" rx="95" ry="68" fill="#BBF7D0" opacity="0.65" />
+              <ellipse cx="285" cy="85" rx="95" ry="68" fill="#BBF7D0" opacity="0.65" />
+              <!-- Tree Trunk & Branches -->
+              <path d="M185 280 L190 190 L110 135 M215 280 L210 190 L290 135 M200 205 L200 135" stroke="#92400E" stroke-width="10" stroke-linecap="round" fill="none" opacity="0.55" />
+              <path d="M70 65 L70 115 M145 65 L145 115 M70 115 L145 115 M255 65 L255 115 M330 65 L330 115 M255 115 L330 115" stroke="#78350F" stroke-width="3" fill="none" opacity="0.5" />
+            </svg>
+            <div class="relative z-10 grid grid-cols-4 gap-1.5 sm:gap-3">
+              ${topMembers.map(renderTreeNode).join('')}
+            </div>
+            <div class="relative z-10 grid grid-cols-3 sm:grid-cols-6 gap-1 sm:gap-2">
+              ${midMembers.map(renderTreeNode).join('')}
+            </div>
+            <div class="relative z-10 flex justify-center">
+              <div class="px-4 py-1 rounded-full bg-amber-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5">
+                <span>🧑</span>
+                <span>You (Youngest)</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (stage.type === 'odd_one_out') {
+        if (st.roundIdx === undefined) st.roundIdx = 0;
+        const r = stage.rounds[st.roundIdx];
+        return header + `
+          <div class="flex items-center justify-between bg-slate-50 px-4 py-3 rounded-2xl">
+            <span class="font-bold text-slate-700">Round ${st.roundIdx + 1} of ${stage.rounds.length}</span>
+            <div class="flex gap-1.5">
+              ${stage.rounds.map((_, idx) => `<span class="w-3 h-3 rounded-full ${idx < st.roundIdx ? 'bg-emerald-500' : idx === st.roundIdx ? 'bg-blue-600' : 'bg-slate-300'}"></span>`).join('')}
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${Array.from({ length: r.options }, (_, idx) => {
+              const selected = st.selectedOpt === idx;
+              return `
+                <div class="p-2 rounded-2xl border-2 transition ${selected ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200 bg-white'}">
+                  <div class="flex items-center gap-3">
+                    <div class="flex-1">${renderAudioButton(`q3_r${r.round}_opt${idx + 1}`, `Sound ${idx + 1}`, 'w-full')}</div>
+                    <button type="button" data-odd-select="${idx}" class="px-4 py-3 rounded-xl font-bold text-sm transition ${selected ? 'bg-blue-600 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}">
+                      ${selected ? 'Selected' : 'Select'}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      if (stage.type === 'order_days') {
+        if (!st.slots) st.slots = Array(7).fill(null);
+        return header + `
+          <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+            <div class="text-xs font-bold uppercase text-slate-400 tracking-wider">1. Listen & Tap a Day Audio to Place Next</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              ${stage.days.map(d => {
+                const placedIdx = st.slots.indexOf(d.id);
+                return `
+                  <div class="flex flex-col gap-1.5">
+                    ${renderAudioButton(d.slot, d.label, 'w-full !py-2 text-sm')}
+                    <button type="button" data-place-day="${d.id}" ${placedIdx !== -1 ? 'disabled' : ''} class="py-1.5 rounded-xl text-xs font-bold transition ${placedIdx !== -1 ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-600 hover:bg-blue-700 text-white'}">
+                      ${placedIdx !== -1 ? `Box ${placedIdx + 1}` : 'Place in Next Box'}
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase text-slate-400 tracking-wider">2. Ordered Slots (1 - 7)</span>
+              <button type="button" id="btn-clear-days" class="text-xs font-semibold px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">Reset Order</button>
+            </div>
+            <div class="grid grid-cols-7 gap-2">
+              ${st.slots.map((val, i) => {
+                const dayObj = stage.days.find(d => d.id === val);
+                return `
+                  <button type="button" data-clear-day-slot="${i}" class="h-14 sm:h-16 rounded-xl border-2 flex flex-col items-center justify-center p-1 transition ${dayObj ? 'border-blue-500 bg-blue-50 text-blue-900' : 'border-dashed border-slate-300 bg-slate-50 text-slate-400'}">
+                    <span class="text-xs font-bold">${i + 1}</span>
+                    <span class="text-xs font-semibold mt-1 truncate max-w-full">${dayObj ? dayObj.label : 'Empty'}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      if (stage.type === 'text_input') {
+        return header + `
+          <div class="bg-blue-50 border border-blue-200 rounded-2xl p-5">
+            <p class="text-xl sm:text-2xl font-bold text-slate-900">${stage.questionText}</p>
+          </div>
+          <div>
+            <input id="stage-text-input" type="text" value="${(st.text || '').replace(/"/g, '&quot;')}" placeholder="${stage.placeholder}" class="w-full text-lg px-5 py-4 rounded-2xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none" />
+          </div>
+        `;
+      }
+
+      if (stage.type === 'image_choice') {
+        return header + `
+          ${stage.questionText ? `<div class="bg-blue-50 border border-blue-200 rounded-2xl p-5"><p class="text-xl sm:text-2xl font-bold text-slate-900">${stage.questionText}</p></div>` : ''}
+          ${stage.promptSlot ? `<div>${renderAudioButton(stage.promptSlot, stage.promptLabel || 'Play Question', 'w-full sm:w-auto')}</div>` : ''}
+          <div class="grid grid-cols-2 gap-2.5 flex-1 min-h-0">
+            ${stage.options.map(opt => {
+              const selected = st.selectedId === opt.id;
+              return `
+                <button type="button" data-img-choice="${opt.id}" class="p-4 rounded-2xl border-2 text-center space-y-3 transition card-tap ${selected ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-200' : 'border-slate-200 bg-white hover:border-blue-300'}">
+                  ${opt.svg}
+                  <div class="font-bold text-slate-800 text-base">${opt.label}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      if (stage.type === 'number_choice') {
+        return header + `
+          <div>${renderAudioButton(stage.promptSlot, stage.promptLabel, 'w-full sm:w-auto')}</div>
+          ${stage.visualSvg ? `<div class="py-2">${stage.visualSvg}</div>` : ''}
+          ${stage.visualHtml ? stage.visualHtml : ''}
+          <div class="grid grid-cols-4 gap-3">
+            ${stage.numbers.map(n => {
+              const selected = st.selectedNum === n;
+              return `
+                <button type="button" data-num-choice="${n}" class="py-5 rounded-2xl border-2 text-3xl font-extrabold transition card-tap ${selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white hover:border-blue-400 text-slate-800'}">
+                  ${n}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      if (stage.type === 'color_rounds') {
+        if (st.roundIdx === undefined) st.roundIdx = 0;
+        const r = stage.rounds[st.roundIdx];
+        const colors = [
+          { id: 'green', label: 'Green', bg: 'bg-emerald-500' },
+          { id: 'red', label: 'Red', bg: 'bg-red-500' },
+          { id: 'yellow', label: 'Yellow', bg: 'bg-amber-400' },
+          { id: 'blue', label: 'Blue', bg: 'bg-blue-500' }
+        ];
+        return header + `
+          <div class="flex items-center justify-between bg-slate-50 px-4 py-3 rounded-2xl">
+            <span class="font-bold text-slate-700">Round ${st.roundIdx + 1} of ${stage.rounds.length}</span>
+            <div class="flex gap-1.5">
+              ${stage.rounds.map((_, idx) => `<span class="w-3 h-3 rounded-full ${idx < st.roundIdx ? 'bg-emerald-500' : idx === st.roundIdx ? 'bg-blue-600' : 'bg-slate-300'}"></span>`).join('')}
+            </div>
+          </div>
+          <div>${renderAudioButton(r.slot, `Play Color Audio (Round ${r.round})`, 'w-full sm:w-auto')}</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            ${colors.map(c => {
+              const selected = st.selectedColor === c.id;
+              return `
+                <button type="button" data-color-choice="${c.id}" class="p-3 rounded-2xl border-2 transition card-tap ${selected ? 'border-slate-900 ring-4 ring-blue-200' : 'border-slate-200'}">
+                  <div class="h-16 sm:h-20 rounded-xl ${c.bg}"></div>
+                  <div class="mt-2 font-bold text-slate-800">${c.label}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      if (stage.type === 'audio_3_choice') {
+        return header + `
+          ${stage.questionText ? `<div class="bg-blue-50 border border-blue-200 rounded-2xl p-5"><p class="text-xl sm:text-2xl font-bold text-slate-900">${stage.questionText}</p></div>` : ''}
+          ${stage.visualSvg ? `<div class="py-2">${stage.visualSvg}</div>` : ''}
+          <div class="space-y-3">
+            ${stage.options.map(opt => {
+              const selected = st.selectedId === opt.id;
+              return `
+                <div class="p-3 rounded-2xl border-2 flex items-center gap-3 transition ${selected ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200 bg-white'}">
+                  <div class="flex-1">${renderAudioButton(opt.slot, opt.label, 'w-full')}</div>
+                  <button type="button" data-audio3-select="${opt.id}" class="px-5 py-3.5 rounded-xl font-bold text-base transition shrink-0 ${selected ? 'bg-blue-600 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}">
+                    ${selected ? 'Selected' : 'Choose'}
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      if (stage.type === 'drag_to_target') {
+        if (!st.placedIds) st.placedIds = [];
+        const available = stage.fruits.filter(f => !st.placedIds.includes(f.id));
+        const placed = stage.fruits.filter(f => st.placedIds.includes(f.id));
+        return header + `
+          ${stage.questionText ? `<div class="bg-blue-50 border border-blue-200 rounded-2xl p-3 sm:p-4 shrink-0"><p class="text-lg sm:text-xl font-bold text-slate-900">${stage.questionText}</p></div>` : `<div class="shrink-0">${renderAudioButton(stage.promptSlot, stage.promptLabel, 'w-full sm:w-auto')}</div>`}
+          <div class="flex-1 min-h-0 flex flex-col justify-between gap-3">
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Drag or tap a fruit to move it</span>
+                <button type="button" id="btn-reset-fruits" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">Reset</button>
+              </div>
+              <div class="grid grid-cols-4 gap-2">
+                ${available.map(f => `
+                  <button type="button" data-fruit-id="${f.id}" class="drag-fruit touch-none select-none h-14 sm:h-16 rounded-2xl bg-white border-2 border-slate-200 hover:border-blue-400 text-3xl sm:text-4xl flex items-center justify-center shadow-xs transition card-tap cursor-grab active:cursor-grabbing">
+                    ${f.emoji}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <div id="drop-target-zone" class="flex-1 min-h-[110px] rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50/70 p-3 flex flex-col items-center justify-center gap-2 transition">
+              <div class="flex items-center gap-2">
+                <span class="text-4xl sm:text-5xl">${stage.targetIcon}</span>
+                <span class="font-extrabold text-amber-900 text-lg">${stage.targetLabel}</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-center gap-2 min-h-[44px]">
+                ${placed.length === 0
+                  ? '<span class="text-xs font-semibold text-amber-700/70">Drop or tap fruits here</span>'
+                  : placed.map(f => `
+                    <button type="button" data-remove-fruit="${f.id}" title="Tap to remove" class="px-2.5 py-1 rounded-xl bg-white border border-amber-300 text-3xl shadow-xs hover:bg-red-50 transition card-tap">
+                      ${f.emoji}
+                    </button>
+                  `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (stage.type === 'name_choice') {
+        return header + `
+          <div class="bg-blue-50 border border-blue-200 rounded-2xl p-5">
+            <p class="text-xl sm:text-2xl font-bold text-slate-900">${stage.questionText}</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 flex-1 min-h-0">
+            ${stage.options.map(name => {
+              const selected = st.selectedName === name;
+              return `
+                <button type="button" data-name-choice="${name}" class="${name !== stage.correctName ? 'dodger ' : ''}py-6 rounded-2xl border-2 text-2xl font-bold transition card-tap ${selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white hover:border-blue-400 text-slate-800'}">
+                  ${name}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      return header;
+    }
+
+    function drawMatchLines(st, dragPreview = null) {
+      const svg = document.getElementById('match-svg');
+      const container = document.getElementById('match-container');
+      if (!svg || !container || !st.connections) return;
+      const lineColors = ['#2563EB','#16A34A','#D97706','#DC2626','#7C3AED','#0891B2','#DB2777','#4F46E5','#059669','#EA580C'];
+      const cRect = container.getBoundingClientRect();
+      let paths = '';
+      Object.entries(st.connections).forEach(([lId, rId]) => {
+        const lEl = container.querySelector(`[data-left-node="${lId}"]`);
+        const rEl = container.querySelector(`[data-right-node="${rId}"]`);
+        if (!lEl || !rEl) return;
+        const lr = lEl.getBoundingClientRect();
+        const rr = rEl.getBoundingClientRect();
+        const x1 = lr.left + lr.width / 2 - cRect.left;
+        const y1 = lr.top + lr.height / 2 - cRect.top;
+        const x2 = rr.left + rr.width / 2 - cRect.left;
+        const y2 = rr.top + rr.height / 2 - cRect.top;
+        const c = lineColors[(Number(lId) - 1) % lineColors.length];
+        paths += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="3" stroke-linecap="round" />`;
+      });
+      if (dragPreview) {
+        const lEl = container.querySelector(`[data-left-node="${dragPreview.leftId}"]`);
+        if (lEl) {
+          const lr = lEl.getBoundingClientRect();
+          const x1 = lr.left + lr.width / 2 - cRect.left;
+          const y1 = lr.top + lr.height / 2 - cRect.top;
+          const x2 = dragPreview.x - cRect.left;
+          const y2 = dragPreview.y - cRect.top;
+          paths += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2563EB" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round" />`;
+        }
+      }
+      svg.innerHTML = paths;
+    }
+
+    function attachStageListeners(stage, st) {
+      document.querySelectorAll('[data-play-slot]').forEach(btn => {
+        btn.addEventListener('click', () => playSlotAudio(btn.dataset.playSlot, btn));
+      });
+
+      if (stage.type === 'match10') {
+        const container = document.getElementById('match-container');
+        let draggingLeft = null;
+
+        document.querySelectorAll('[data-left-node], [data-left-connect]').forEach(btn => {
+          btn.addEventListener('pointerdown', (e) => {
+            const id = Number(btn.dataset.leftNode || btn.dataset.leftConnect);
+            draggingLeft = id;
+            st.activeLeft = id;
+          });
+          btn.addEventListener('click', () => {
+            const id = Number(btn.dataset.leftNode || btn.dataset.leftConnect);
+            st.activeLeft = id;
+            document.querySelectorAll('[data-left-node]').forEach(n => {
+              const nid = Number(n.dataset.leftNode);
+              n.classList.toggle('ring-2', nid === id);
+              n.classList.toggle('ring-blue-400', nid === id);
+            });
+          });
+        });
+
+        document.querySelectorAll('[data-right-node], [data-right-connect]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (!st.activeLeft) return;
+            const rId = Number(btn.dataset.rightNode || btn.dataset.rightConnect);
+            st.connections[st.activeLeft] = rId;
+            st.activeLeft = null;
+            render();
+          });
+        });
+
+        if (container) {
+          container.addEventListener('pointermove', (e) => {
+            if (!draggingLeft) return;
+            drawMatchLines(st, { leftId: draggingLeft, x: e.clientX, y: e.clientY });
+          });
+          container.addEventListener('pointerup', (e) => {
+            if (!draggingLeft) return;
+            const el = document.elementFromPoint(e.clientX, e.clientY);
+            const rTarget = el ? el.closest('[data-right-node], [data-right-connect]') : null;
+            if (rTarget) {
+              const rId = Number(rTarget.dataset.rightNode || rTarget.dataset.rightConnect);
+              st.connections[draggingLeft] = rId;
+              st.activeLeft = null;
+              draggingLeft = null;
+              render();
+              return;
+            }
+            draggingLeft = null;
+            drawMatchLines(st);
+          });
+        }
+
+        const clr = document.getElementById('btn-clear-lines');
+        if (clr) clr.addEventListener('click', () => { st.connections = {}; st.activeLeft = null; render(); });
+      }
+
+      if (stage.type === 'family_tree') {
+        document.querySelectorAll('[data-family-id]').forEach(inp => {
+          inp.addEventListener('input', () => {
+            st.inputs[inp.dataset.familyId] = inp.value;
+          });
+        });
+      }
+
+      if (stage.type === 'odd_one_out') {
+        document.querySelectorAll('[data-odd-select]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            st.selectedOpt = Number(btn.dataset.oddSelect);
+            render();
+          });
+        });
+      }
+
+      if (stage.type === 'order_days') {
+        document.querySelectorAll('[data-place-day]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const emptyIdx = st.slots.indexOf(null);
+            if (emptyIdx !== -1) {
+              st.slots[emptyIdx] = btn.dataset.placeDay;
+              render();
+            }
+          });
+        });
+        document.querySelectorAll('[data-clear-day-slot]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            st.slots[Number(btn.dataset.clearDaySlot)] = null;
+            render();
+          });
+        });
+        const clr = document.getElementById('btn-clear-days');
+        if (clr) clr.addEventListener('click', () => { st.slots = Array(7).fill(null); render(); });
+      }
+
+      if (stage.type === 'text_input') {
+        const inp = document.getElementById('stage-text-input');
+        if (inp) inp.addEventListener('input', () => { st.text = inp.value; });
+      }
+
+      if (stage.type === 'image_choice') {
+        document.querySelectorAll('[data-img-choice]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            st.selectedId = btn.dataset.imgChoice;
+            render();
+          });
+        });
+      }
+
+      if (stage.type === 'number_choice') {
+        document.querySelectorAll('[data-num-choice]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            st.selectedNum = Number(btn.dataset.numChoice);
+            render();
+          });
+        });
+      }
+
+      if (stage.type === 'color_rounds') {
+        document.querySelectorAll('[data-color-choice]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            st.selectedColor = btn.dataset.colorChoice;
+            render();
+          });
+        });
+      }
+
+      if (stage.type === 'audio_3_choice') {
+        document.querySelectorAll('[data-audio3-select]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            st.selectedId = btn.dataset.audio3Select;
+            render();
+          });
+        });
+      }
+
+      if (stage.type === 'drag_to_target') {
+        const dropZone = document.getElementById('drop-target-zone');
+        document.querySelectorAll('[data-fruit-id]').forEach(btn => {
+          let startX = 0, startY = 0, moved = false, clone = null;
+          btn.addEventListener('pointerdown', (e) => {
+            startX = e.clientX;
+            startY = e.clientY;
+            moved = false;
+            btn.setPointerCapture(e.pointerId);
+          });
+          btn.addEventListener('pointermove', (e) => {
+            if (!btn.hasPointerCapture(e.pointerId)) return;
+            if (!moved && (Math.abs(e.clientX - startX) > 6 || Math.abs(e.clientY - startY) > 6)) {
+              moved = true;
+              clone = btn.cloneNode(true);
+              clone.style.position = 'fixed';
+              clone.style.zIndex = '100';
+              clone.style.pointerEvents = 'none';
+              clone.style.width = btn.offsetWidth + 'px';
+              clone.style.height = btn.offsetHeight + 'px';
+              clone.style.opacity = '0.9';
+              document.body.appendChild(clone);
+            }
+            if (clone) {
+              clone.style.left = (e.clientX - btn.offsetWidth / 2) + 'px';
+              clone.style.top = (e.clientY - btn.offsetHeight / 2) + 'px';
+              if (dropZone) {
+                const r = dropZone.getBoundingClientRect();
+                const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+                dropZone.classList.toggle('ring-4', over);
+                dropZone.classList.toggle('ring-blue-400', over);
+              }
+            }
+          });
+          btn.addEventListener('pointerup', (e) => {
+            if (clone) {
+              clone.remove();
+              clone = null;
+            }
+            if (dropZone) {
+              dropZone.classList.remove('ring-4', 'ring-blue-400');
+              const r = dropZone.getBoundingClientRect();
+              const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+              if (!moved || over) {
+                st.placedIds.push(btn.dataset.fruitId);
+                render();
+              }
+            }
+          });
+        });
+        document.querySelectorAll('[data-remove-fruit]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            st.placedIds = st.placedIds.filter(id => id !== btn.dataset.removeFruit);
+            render();
+          });
+        });
+        const rst = document.getElementById('btn-reset-fruits');
+        if (rst) rst.addEventListener('click', () => { st.placedIds = []; render(); });
+      }
+
+      if (stage.type === 'name_choice') {
+        document.querySelectorAll('[data-name-choice]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            st.selectedName = btn.dataset.nameChoice;
+            render();
+          });
+          if (stage.correctName && btn.dataset.nameChoice !== stage.correctName) {
+            const go = (e) => dodgeCard(btn, e);
+            btn.addEventListener('pointerenter', go);
+            btn.addEventListener('pointerdown', go);
+            btn.addEventListener('touchstart', go, { passive: true });
+          }
+        });
+      }
+    }
+
+    // Mistake tracking (first wrong attempt per stage / round)
+    function escHtml(t) {
+      return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    const cap = (t) => t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : '';
+    const PROMPT_OVERRIDES = {
+      9: 'Where do you live? (audio question)',
+      11: 'How many pilots are in the picture? (audio question)',
+      13: 'Audio question: choose the right reply',
+      24: 'Find Flight #12 in blue (audio question)',
+      25: 'Find Flight #7 in pink (audio question)'
+    };
+    const FLAG_NAMES = { syria_new: 'New Syria flag', other1: 'Jordan', other2: 'Lebanon', other3: 'France' };
+    function stagePrompt(stage) {
+      if (PROMPT_OVERRIDES[stage.id]) return PROMPT_OVERRIDES[stage.id];
+      if (stage.questionText) return stage.questionText;
+      if (stage.title && stage.title.includes(':')) return stage.title.split(':').slice(1).join(':').trim();
+      return 'Audio question';
+    }
+    function recordMistake(stage, st) {
+      let key = String(stage.id), prompt = stagePrompt(stage), chosen = '', correct = '';
+      const optName = (o) => o ? (stage.id === 20 ? `${o.label} (${FLAG_NAMES[o.id] || ''})` : o.label) : '';
+      if (stage.type === 'match10') {
+        const correctPairs = { 1: 3, 2: 6, 3: 8, 4: 4, 5: 1, 6: 10, 7: 9, 8: 5, 9: 2, 10: 7 };
+        const wrong = Object.keys(correctPairs).filter(q => (st.connections || {})[q] !== correctPairs[q]);
+        chosen = wrong.map(q => `Q${q} → A${st.connections[q]}`).join(', ');
+        correct = wrong.map(q => `Q${q} → A${correctPairs[q]}`).join(', ');
+      } else if (stage.type === 'family_tree') {
+        const wrong = stage.members.filter(m => String((st.inputs || {})[m.id] || '').trim() !== m.expected);
+        chosen = wrong.map(m => `${m.label}: ${String(st.inputs[m.id] || '').trim() || '—'}`).join(', ');
+        correct = wrong.map(m => `${m.label}: ${m.expected}`).join(', ');
+      } else if (stage.type === 'odd_one_out') {
+        const r = stage.rounds[st.roundIdx || 0];
+        key += '-r' + (st.roundIdx || 0);
+        prompt = `${stagePrompt(stage)} (Round ${(st.roundIdx || 0) + 1})`;
+        chosen = `Option ${st.selectedOpt + 1}`;
+        correct = `Option ${r.correctIdx + 1}`;
+      } else if (stage.type === 'color_rounds') {
+        const r = stage.rounds[st.roundIdx || 0];
+        key += '-r' + (st.roundIdx || 0);
+        prompt = `${stagePrompt(stage)} (Round ${(st.roundIdx || 0) + 1})`;
+        chosen = cap(st.selectedColor);
+        correct = cap(r.target);
+      } else if (stage.type === 'order_days') {
+        const lbl = (id) => (stage.days.find(d => d.id === id) || {}).label || id;
+        chosen = (st.slots || []).map(lbl).join(', ');
+        const sat = ['d2','d3','d5','d7','d1','d4','d6'].map(lbl).join(', ');
+        const sun = ['d3','d5','d7','d1','d4','d6','d2'].map(lbl).join(', ');
+        correct = `${sat} (or ${sun})`;
+      } else if (stage.type === 'image_choice' || stage.type === 'audio_3_choice') {
+        chosen = optName(stage.options.find(o => o.id === st.selectedId));
+        correct = optName(stage.options.find(o => o.id === stage.correctId));
+      } else if (stage.type === 'number_choice') {
+        chosen = String(st.selectedNum);
+        correct = String(stage.correctNum);
+      } else if (stage.type === 'name_choice') {
+        chosen = st.selectedName;
+        correct = stage.correctName;
+      } else if (stage.type === 'drag_to_target') {
+        const placed = stage.fruits.filter(f => (st.placedIds || []).includes(f.id));
+        chosen = `${stage.targetLabel}: ${placed.map(f => f.emoji).join(' ') || 'empty'}`;
+        const sample = (stage.fruits.find(f => f.type === stage.targetType) || {}).emoji || stage.targetType;
+        correct = `${stage.targetLabel}: ${Array(stage.targetCount).fill(sample).join(' ')}`;
+      } else {
+        return;
+      }
+      if (mistakeLog.some(m => m.key === key)) return;
+      mistakeLog.push({ key, stageId: stage.id, prompt, chosen, correct });
+    }
+
+    // Playful dodge: non-correct name cards slide away from the pointer
+    function dodgeCard(btn, e) {
+      const area = document.getElementById('stage-content').getBoundingClientRect();
+      const tx = parseFloat(btn.dataset.tx || '0');
+      const ty = parseFloat(btn.dataset.ty || '0');
+      const r = btn.getBoundingClientRect();
+      const homeL = r.left - tx, homeT = r.top - ty;
+      const touch = e.touches && e.touches[0];
+      const px = touch ? touch.clientX : (e.clientX ?? r.left + r.width / 2);
+      const py = touch ? touch.clientY : (e.clientY ?? r.top + r.height / 2);
+      const good = document.querySelector('[data-name-choice="Sara"]');
+      const gr = good ? good.getBoundingClientRect() : null;
+      const minTx = area.left - homeL, maxTx = area.right - r.width - homeL;
+      const minTy = area.top - homeT, maxTy = area.bottom - r.height - homeT;
+      let best = null, bestScore = -1;
+      for (let i = 0; i < 14; i++) {
+        const cx = minTx + Math.random() * Math.max(0, maxTx - minTx);
+        const cy = minTy + Math.random() * Math.max(0, maxTy - minTy);
+        const L = homeL + cx, T = homeT + cy;
+        if (gr && L < gr.right + 6 && L + r.width > gr.left - 6 && T < gr.bottom + 6 && T + r.height > gr.top - 6) continue;
+        const dist = Math.hypot(L + r.width / 2 - px, T + r.height / 2 - py);
+        if (dist > bestScore) { bestScore = dist; best = { cx, cy }; }
+      }
+      if (!best) return;
+      btn.dataset.tx = best.cx;
+      btn.dataset.ty = best.cy;
+      btn.style.position = 'relative';
+      btn.style.zIndex = '5';
+      btn.style.transform = `translate(${best.cx}px, ${best.cy}px) rotate(${(Math.random() * 16 - 8).toFixed(1)}deg)`;
+    }
+
+    // =========================================================================
+    // MANDATORY CHECK / VERIFY LOGIC
+    // =========================================================================
+    function handleCheck() {
+      const stage = STAGES[currentIdx];
+      const st = getStageState(stage.id);
+      let ok = false;
+      let msg = 'Please select or complete the answer first.';
+
+      if (stage.type === 'match10') {
+        const correctPairs = { 1: 3, 2: 6, 3: 8, 4: 4, 5: 1, 6: 10, 7: 9, 8: 5, 9: 2, 10: 7 };
+        const count = Object.keys(st.connections || {}).length;
+        if (count < 10) {
+          msg = `Connected ${count} of 10 pairs. Connect all 10 to verify.`;
+        } else {
+          const wrong = Object.entries(correctPairs).filter(([q, a]) => st.connections[q] !== a).length;
+          if (wrong === 0) {
+            ok = true;
+          } else {
+            msg = `${wrong} pair(s) do not match yet. Listen again and adjust.`;
+          }
+        }
+      } else if (stage.type === 'family_tree') {
+        const filled = stage.members.filter(m => String(st.inputs[m.id] || '').trim() !== '').length;
+        if (filled < stage.members.length) {
+          msg = `Filled ${filled} of ${stage.members.length} family boxes.`;
+        } else {
+          const wrong = stage.members.filter(m => String(st.inputs[m.id] || '').trim() !== m.expected).length;
+          if (wrong === 0) {
+            ok = true;
+          } else {
+            msg = `${wrong} box(es) do not match yet. Listen again and adjust.`;
+          }
+        }
+      } else if (stage.type === 'odd_one_out') {
+        const r = stage.rounds[st.roundIdx];
+        if (st.selectedOpt === undefined) {
+          msg = 'Please select the odd audio option.';
+        } else if (st.selectedOpt === r.correctIdx) {
+          if (st.roundIdx < stage.rounds.length - 1) {
+            playSuccessChime();
+            st.roundIdx += 1;
+            st.selectedOpt = undefined;
+            render();
+            showBanner(`Round ${st.roundIdx} verified! Moving to Round ${st.roundIdx + 1}.`, 'success');
+            return;
+          } else {
+            ok = true;
+          }
+        } else {
+          msg = 'Not quite! Listen again and pick the odd one out.';
+        }
+      } else if (stage.type === 'order_days') {
+        if (st.slots.includes(null)) {
+          msg = 'Please fill all 7 day slots first.';
+        } else {
+          const satFirst = ['d2','d3','d5','d7','d1','d4','d6'];
+          const sunFirst = ['d3','d5','d7','d1','d4','d6','d2'];
+          const seq = st.slots.join(',');
+          if (seq === satFirst.join(',') || seq === sunFirst.join(',')) {
+            ok = true;
+          } else {
+            msg = 'Not quite in order! Listen to the days and adjust.';
+          }
+        }
+      } else if (stage.type === 'text_input') {
+        const txt = (st.text || '').trim();
+        if (txt.length < 2) {
+          msg = 'Please type your answer in English.';
+        } else {
+          ok = true;
+        }
+      } else if (stage.type === 'image_choice') {
+        if (!st.selectedId) {
+          msg = 'Please tap an option first.';
+        } else if (st.selectedId === stage.correctId) {
+          ok = true;
+        } else {
+          msg = 'Try again! Select the matching option.';
+        }
+      } else if (stage.type === 'number_choice') {
+        if (st.selectedNum === undefined) {
+          msg = 'Please choose a number.';
+        } else if (st.selectedNum === stage.correctNum) {
+          ok = true;
+        } else {
+          msg = 'Not quite! Check the image or audio and try again.';
+        }
+      } else if (stage.type === 'color_rounds') {
+        const r = stage.rounds[st.roundIdx];
+        if (!st.selectedColor) {
+          msg = 'Please tap a color card.';
+        } else if (st.selectedColor === r.target) {
+          if (st.roundIdx < stage.rounds.length - 1) {
+            playSuccessChime();
+            st.roundIdx += 1;
+            st.selectedColor = undefined;
+            render();
+            showBanner(`Great! Now listen to Round ${st.roundIdx + 1}.`, 'success');
+            return;
+          } else {
+            ok = true;
+          }
+        } else {
+          msg = 'Wrong color! Listen again and try.';
+        }
+      } else if (stage.type === 'audio_3_choice') {
+        if (!st.selectedId) {
+          msg = 'Please listen and choose one of the 3 options.';
+        } else if (st.selectedId === stage.correctId) {
+          ok = true;
+        } else {
+          msg = 'Not quite! Listen to the other options and try again.';
+        }
+      } else if (stage.type === 'drag_to_target') {
+        const placed = stage.fruits.filter(f => (st.placedIds || []).includes(f.id));
+        const matching = placed.filter(f => f.type === stage.targetType);
+        if (placed.length === 0) {
+          msg = `Place the requested fruit in the ${stage.targetLabel} first.`;
+        } else if (matching.length === stage.targetCount && placed.length === stage.targetCount) {
+          ok = true;
+        } else {
+          msg = `Check the items in the ${stage.targetLabel} and try again.`;
+        }
+      } else if (stage.type === 'name_choice') {
+        if (!st.selectedName) {
+          msg = 'Please choose a name.';
+        } else if (st.selectedName === stage.correctName) {
+          ok = true;
+        } else {
+          msg = 'Try again!';
+        }
+      }
+
+      if (ok) {
+        verifiedStages.add(stage.id);
+        playSuccessChime();
+        render();
+      } else {
+        // A wrong (not merely incomplete) answer means the stage was not right on the first attempt
+        const incomplete = /^(Please|Connected \d|Filled \d|Place the requested)/.test(msg);
+        if (!incomplete) { missedStages.add(stage.id); recordMistake(stage, st); }
+        playErrorChime();
+        showBanner(msg, 'error');
+      }
+    }
+
+    function renderCompletion() {
+      document.getElementById('header-stage-label').textContent = 'Completed!';
+      document.getElementById('progress-bar').style.width = '100%';
+      document.getElementById('btn-check').classList.add('hidden');
+      document.getElementById('btn-next').classList.add('hidden');
+      document.getElementById('feedback-banner').classList.add('hidden');
+
+      const total = STAGES.length;
+      const firstTry = STAGES.filter(s => verifiedStages.has(s.id) && !missedStages.has(s.id)).length;
+      const pct = Math.round((firstTry / total) * 100);
+
+      let tier;
+      if (pct >= 90) tier = { title: 'Bravo, Captain Jerome!', icon: 'trophy', bg: 'bg-amber-100 text-amber-500', confetti: 'big' };
+      else if (pct >= 80) tier = { title: 'Great job, Captain Jerome!', icon: 'star', bg: 'bg-yellow-100 text-yellow-500', confetti: 'small' };
+      else if (pct >= 70) tier = { title: 'Good effort, Captain Jerome!', icon: 'thumbs-up', bg: 'bg-sky-100 text-sky-600', confetti: null };
+      else tier = { title: 'Keep practicing, Captain Jerome!', icon: 'book-open', bg: 'bg-slate-100 text-slate-600', confetti: null };
+
+      const review = mistakeLog.length === 0
+        ? `<div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-emerald-800 font-bold text-base sm:text-lg flex items-center justify-center gap-2">
+             <i data-lucide="badge-check" class="w-6 h-6 shrink-0"></i><span>Perfect Score — No Mistakes!</span>
+           </div>`
+        : `<div class="flex flex-col min-h-0 flex-1 text-left">
+             <div class="flex items-center justify-between mb-1.5 shrink-0">
+               <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Where You Missed</h2>
+               <span class="text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full">${mistakeLog.length} mistake${mistakeLog.length === 1 ? '' : 's'}</span>
+             </div>
+             <div class="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
+               ${mistakeLog.slice().sort((x, y) => x.stageId - y.stageId).map(m => `
+                 <div class="rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2 text-xs sm:text-sm">
+                   <div class="font-bold text-slate-900">Stage ${m.stageId} · ${escHtml(m.prompt)}</div>
+                   <div class="text-slate-600">Your answer: <span class="font-semibold text-rose-700">${escHtml(m.chosen || '—')}</span></div>
+                   <div class="text-slate-600">Correct: <span class="font-semibold text-emerald-700">${escHtml(m.correct)}</span></div>
+                 </div>`).join('')}
+             </div>
+           </div>`;
+
+      document.getElementById('stage-content').innerHTML = `
+        <div class="flex-1 min-h-0 flex flex-col gap-2 sm:gap-3">
+          <div class="shrink-0 flex flex-col items-center text-center gap-1 sm:gap-2">
+            <div class="w-14 h-14 sm:w-20 sm:h-20 rounded-full ${tier.bg} flex items-center justify-center">
+              <i data-lucide="${tier.icon}" class="w-8 h-8 sm:w-10 sm:h-10"></i>
+            </div>
+            <h1 class="text-xl sm:text-3xl font-extrabold text-slate-900 leading-tight">${tier.title}</h1>
+            <div class="flex items-baseline gap-2">
+              <span class="text-4xl sm:text-5xl font-extrabold text-blue-600">${pct}%</span>
+              <span class="text-xs sm:text-base text-slate-600">${firstTry} of ${total} correct on the first try</span>
+            </div>
+          </div>
+          ${review}
+          <button type="button" id="btn-restart" class="shrink-0 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-base transition">
+            <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+            <span>Start Again</span>
+          </button>
+        </div>
+      `;
+      if (window.lucide) lucide.createIcons();
+      if (window.confetti && tier.confetti) {
+        if (tier.confetti === 'big') {
+          confetti({ particleCount: 160, spread: 90, origin: { y: 0.6 } });
+          setTimeout(() => confetti({ particleCount: 100, angle: 60, spread: 70, origin: { x: 0, y: 0.7 } }), 300);
+          setTimeout(() => confetti({ particleCount: 100, angle: 120, spread: 70, origin: { x: 1, y: 0.7 } }), 500);
+        } else {
+          confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+        }
+      }
+      document.getElementById('btn-restart').addEventListener('click', () => {
+        verifiedStages.clear();
+        missedStages.clear();
+        mistakeLog.length = 0;
+        Object.keys(stageState).forEach(k => delete stageState[k]);
+        currentIdx = 0;
+        render();
+      });
+    }
+
+    // =========================================================================
+    // MODALS (Stage Jump & Audio Slots Manager)
+    // =========================================================================
+    function openStageModal() {
+      const grid = document.getElementById('stage-grid');
+      grid.innerHTML = STAGES.map((s, idx) => {
+        const done = verifiedStages.has(s.id);
+        const curr = idx === currentIdx;
+        return `
+          <button type="button" data-jump-idx="${idx}" class="py-3 rounded-xl font-bold text-base border-2 transition ${curr ? 'border-blue-600 bg-blue-600 text-white' : done ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white hover:border-blue-400 text-slate-700'}">
+            ${s.id}
+          </button>
+        `;
+      }).join('');
+      grid.querySelectorAll('[data-jump-idx]').forEach(b => {
+        b.addEventListener('click', () => {
+          currentIdx = Number(b.dataset.jumpIdx);
+          document.getElementById('stage-modal').classList.add('hidden');
+          render();
+        });
+      });
+      document.getElementById('stage-modal').classList.remove('hidden');
+    }
+
+    function openAudioModal() {
+      const stage = STAGES[Math.min(currentIdx, STAGES.length - 1)];
+      const slots = collectStageSlots(stage);
+      const list = document.getElementById('audio-slot-list');
+      if (slots.length === 0) {
+        list.innerHTML = `<p class="text-slate-500 text-center py-6">Stage ${stage.id} has no audio slots (text/visual only).</p>`;
+      } else {
+        list.innerHTML = slots.map(sl => `
+          <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 bg-slate-50">
+            <div>
+              <div class="font-bold text-slate-800 text-sm">${sl.label}</div>
+              <div class="text-xs text-slate-500 font-mono">${sl.id} ${customAudioMap[sl.id] ? '• ' + (String(customAudioMap[sl.id].url).startsWith('audio/') ? customAudioMap[sl.id].url.split('/').pop() : customAudioMap[sl.id].name) : '(placeholder tone)'}</div>
+            </div>
+            <label class="cursor-pointer px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shrink-0">
+              Upload Audio
+              <input type="file" accept="audio/*" data-upload-slot="${sl.id}" class="hidden" />
+            </label>
+          </div>
+        `).join('');
+        list.querySelectorAll('[data-upload-slot]').forEach(inp => {
+          inp.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const slotId = inp.dataset.uploadSlot;
+            customAudioMap[slotId] = { url: URL.createObjectURL(file), name: file.name };
+            openAudioModal();
+            render();
+          });
+        });
+      }
+      document.getElementById('audio-modal').classList.remove('hidden');
+    }
+
+    function collectStageSlots(stage) {
+      const out = [];
+      if (stage.type === 'match10') {
+        stage.pairs.forEach(p => {
+          out.push({ id: p.qSlot, label: `Question ${p.id}` });
+          out.push({ id: p.aSlot, label: `Answer ${p.id}` });
+        });
+      } else if (stage.type === 'family_tree') {
+        for (let i = 1; i <= 10; i++) out.push({ id: `q2_voice_${i}`, label: `Voice ${i}` });
+      } else if (stage.type === 'odd_one_out') {
+        stage.rounds.forEach(r => {
+          for (let i = 1; i <= r.options; i++) out.push({ id: `q3_r${r.round}_opt${i}`, label: `Round ${r.round} - Sound ${i}` });
+        });
+      } else if (stage.type === 'order_days') {
+        stage.days.forEach(d => out.push({ id: d.slot, label: d.label }));
+      } else if (stage.type === 'color_rounds') {
+        stage.rounds.forEach(r => out.push({ id: r.slot, label: `Round ${r.round} (${r.target})` }));
+      } else if (stage.type === 'audio_3_choice') {
+        stage.options.forEach(o => out.push({ id: o.slot, label: o.label }));
+      }
+      if (stage.promptSlot) {
+        out.unshift({ id: stage.promptSlot, label: stage.promptLabel || 'Question Audio' });
+      }
+      return out;
+    }
+
+    // =========================================================================
+    // INIT
+    // =========================================================================
+    document.getElementById('btn-check').addEventListener('click', handleCheck);
+    document.getElementById('btn-next').addEventListener('click', () => {
+      if (currentIdx < STAGES.length) {
+        const stage = STAGES[currentIdx];
+        const st = getStageState(stage.id);
+        if (stage.rounds) {
+          const rIdx = st.roundIdx || 0;
+          if (rIdx < stage.rounds.length - 1) {
+            st.roundIdx = rIdx + 1;
+            render();
+            return;
+          }
+        }
+        currentIdx++;
+        render();
+      }
+    });
+        document.getElementById('btn-close-stage-modal').addEventListener('click', () => document.getElementById('stage-modal').classList.add('hidden'));
+    document.getElementById('btn-audio-manager').addEventListener('click', openAudioModal);
+    document.getElementById('btn-close-audio-modal').addEventListener('click', () => document.getElementById('audio-modal').classList.add('hidden'));
+
+    window.addEventListener('resize', () => {
+      if (currentIdx < STAGES.length && STAGES[currentIdx].type === 'match10') {
+        drawMatchLines(getStageState(STAGES[currentIdx].id));
+      }
+    });
+
+    window.addEventListener('load', render);
+  </script>
+</body>
+</html>
